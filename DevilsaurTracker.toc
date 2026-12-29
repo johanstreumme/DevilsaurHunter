@@ -1,0 +1,17 @@
+## Interface: 11509
+## Title: Devilsaur Tracker
+## Notes: Spot and hunt the devilsaurs of Un'Goro Crater.
+## Author: johanstreumme
+## Version: @project-version@
+## Category: Map
+## IconTexture: Interface\Icons\INV_Misc_MonsterClaw_04
+## SavedVariables: DevilsaurTrackerDB
+## X-License: GPL-3.0
+
+Routes.lua
+Core.lua
+Segments.lua
+Zone.lua
+Options.lua
+MinimapPaths.lua
+WorldMapPaths.lua
