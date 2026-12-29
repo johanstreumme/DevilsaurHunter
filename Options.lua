@@ -23,8 +23,6 @@ function ns.SetupOptions()
 
 	addCheckbox("noEstimates", "Do not estimate position of devilsaurs",
 		"Normally, a dot shows where a devilsaur is on its route while it is in view (as soon as its position is certain), and a see-through area shows where it was last seen for 10 minutes after that. Tick this to only show the area, at the part of the route that was closest to you.")
-	addCheckbox("learning", "Learn the walking speed (development)",
-		"Adjusts the walking speed when you follow devilsaurs, and logs the sightings so that the routes can be corrected later. When off, the standard speed is used.")
 	addCheckbox("warning", "Warn when a devilsaur is close",
 		"Shows a text on the screen when a devilsaur comes into view, with what it can do, such as fear. Works best with enemy nameplates on.")
 	addCheckbox("warningSound", "Play a sound with the warning",
@@ -53,6 +51,11 @@ function ns.SetupOptions()
 			return
 		elseif command == "nameplates" and not InCombatLockdown() then
 			ns.SetupNameplates()
+			return
+		elseif command == "learn" then -- hidden: for development, see Learning.lua
+			ns.db.settings.learning = not ns.db.settings.learning
+			ns.ClearSpeeds()
+			print("Devilsaur Hunter: learning and logging are " .. (ns.db.settings.learning and "on." or "off."))
 			return
 		elseif command == "test" then
 			ns.TestWarning()

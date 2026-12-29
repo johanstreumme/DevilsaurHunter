@@ -2,8 +2,8 @@
 local addonName, ns = ...
 
 -- Raise this when saved tracks or speeds no longer fit the code. They are
--- deleted then; settings, times and the log are kept.
-local DATA_VERSION = 2
+-- deleted then, with the log; settings and times are kept.
+local DATA_VERSION = 3
 
 ns.defaults = {
 	settings = {
@@ -15,7 +15,7 @@ ns.defaults = {
 		noIconFlash = false,
 		timers = true,
 		noEstimates = false,
-		learning = true, -- for development; turn off or remove before a release
+		learning = false, -- for development, see Learning.lua; toggled with "/dst learn"
 	},
 	sightings = {}, -- by realm, see Sightings.lua
 	tracks = {}, -- by GUID, see Sightings.lua
@@ -84,7 +84,10 @@ frame:SetScript("OnEvent", function(self, event, loadedAddon)
 
 	DevilsaurHunterDB = DevilsaurHunterDB or {}
 	if DevilsaurHunterDB.dataVersion ~= DATA_VERSION then
-		DevilsaurHunterDB.tracks, DevilsaurHunterDB.speedScores = nil, nil
+		DevilsaurHunterDB.tracks, DevilsaurHunterDB.speedScores, DevilsaurHunterDB.log = nil, nil, nil
+		if DevilsaurHunterDB.settings then
+			DevilsaurHunterDB.settings.learning = nil -- it was on for everyone in the first beta
+		end
 		DevilsaurHunterDB.dataVersion = DATA_VERSION
 	end
 	applyDefaults(DevilsaurHunterDB, ns.defaults)

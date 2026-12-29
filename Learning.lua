@@ -1,5 +1,6 @@
--- For development: learns the walking speed from what the player sees, and logs
--- the sightings so that the routes can be checked and corrected later.
+-- For development, and off unless "/dst learn" turns it on. Learns the walking
+-- speed from what the player sees, and logs the sightings so that the routes can
+-- be checked and corrected later.
 --
 -- A sighting is tested against many speeds. Each speed gets a score for how
 -- well it explains the sighting, and the scores of all sightings are added up.

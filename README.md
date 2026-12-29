@@ -2,7 +2,7 @@
 
 A World of Warcraft Classic Era addon that helps you spot and hunt the devilsaurs of Un'Goro Crater.
 
-**Status:** early development.
+**Status:** beta.
 
 ## Features
 

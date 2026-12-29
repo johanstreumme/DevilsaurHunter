@@ -4,7 +4,7 @@ A World of Warcraft Classic Era addon that makes it easy to spot and hunt the de
 
 ## Status
 
-All features are built and show in game. Still to verify: the accuracy of the routes, the walking speed, and that devilsaurs stay put when no player is near.
+All features are built and show in game. v1.0.0-beta1 is released. Still to verify: the routes that are not checked yet (see "What the game allows"), and that devilsaurs stay put when no player is near. One case speaks against it: the South devilsaur was 307 yards from the estimate after 5 minutes, but another player may have been near it.
 
 ## Features (v1), in build order
 
@@ -96,11 +96,9 @@ To find the place and direction, `Estimates.lua` tries every place on the route 
 
 Devilsaurs seem to stay put when no player is near: I saw it in game, my log shows it (a Tyrant was 5 to 37 yards from the estimate after 3 to 8 minutes out of sight, in three of four cases), and community-made WoW servers work that way, with a distance of about 100 yards. So the clock that is used to compare samples only runs while I am in the game and within 100 yards of the devilsaur (`ACTIVE_RANGE` in `Sightings.lua`). Other players can still make it walk without me knowing. The `found` lines in the log show how far off an estimate was when I found the devilsaur again; use them to check this.
 
-Estimates start from the walking speeds in `Routes.lua` (6 yards a second), which seemed a bit too fast in game. While in development, `Learning.lua` adjusts the speed for each route from what I see (setting "Learn the walking speed", default on). A lap takes about 2 to 8 minutes, so the error grows quickly if the speed or the route is a little off. `/dst status` shows the learned speeds.
+The walking speed in `Routes.lua` (5.8 yards a second) is measured from my sightings on 2026-12-29. On the same day, sightings on `south` and `southWest` fitted the routes to within 3 yards. Not checked yet: `central`, `west`, `east` and `northEast`.
 
-The same setting logs every sample to `DevilsaurHunterDB.log` (saved in `WTF/Account/<account>/SavedVariables/DevilsaurHunter.lua`). Use it to check and correct the routes.
-
-Before a release: put the learned speeds in the addon, and turn off or remove the learning and the log.
+For development, the hidden command `/dst learn` turns learning and logging on and off (`Learning.lua`, default off). It adjusts the speed for each route from what I see, and logs every sample to `DevilsaurHunterDB.log` (saved in `WTF/Account/<account>/SavedVariables/DevilsaurHunter.lua`, after a `/reload`). Use the log to check and correct the routes. `/dst status` shows the learned speeds.
 
 ## Game data
 
@@ -127,7 +125,7 @@ How the two compare:
 
 - `northEast`, `east` and `southWest` match closely.
 - `west` overlaps, but RestedXP's route goes further south. The map on https://devilsaur.com agrees with ours.
-- `south` and `central` were small loops in CMaNGOS. RestedXP, the VMaNGOS database and devilsaur.com all show long lines that go back the same way, so we drew our own rough lines for these two. The first thing to verify in game.
+- `south` and `central` were small loops in CMaNGOS. RestedXP, the VMaNGOS database and devilsaur.com all show long lines that go back the same way, so we drew our own rough lines for these two. `south` is confirmed in game; `central` is the first thing to verify.
 - They disagree on which type of devilsaur walks which route, so `npcID` in `Routes.lua` is a hint, not a fact.
 
 ## License
@@ -153,14 +151,11 @@ Same setup as the ExpandedTradeSkills addon in the folder next to this one.
 
 The addon was called "Devilsaur Tracker" at first. The CurseForge project ID is 1917027 and is set in the `.toc`.
 
-Before the first release:
-
-- Save a CurseForge API key in the GitHub repo as the secret `CF_API_KEY`.
-- Turn off or remove the learning and the log (see "Game data").
+The CurseForge API key is saved in the GitHub repo as the secret `CF_API_KEY`.
 
 For each release:
 
-1. Add the new version and its changes to `CHANGELOG.md`, and commit. The first release replaces the "Unreleased" section.
+1. Add the new version and its changes to `CHANGELOG.md`, and commit.
 2. Create an annotated tag, for example `git tag -a v1.0.0 -m "v1.0.0"`, and push it. Use a name like `v1.1.0-beta1` for a beta.
 3. GitHub Actions builds the zip with the BigWigs packager and uploads it. The version in the `.toc` is filled in from the tag, so leave `@project-version@` as it is.
 

@@ -8,8 +8,10 @@
 -- The CMaNGOS routes for "south" and "central" were small loops that no other
 -- source has. Ours are rough lines, drawn after comparing several maps.
 --
--- Not verified in Classic Era yet. Keep all CMaNGOS data in this file, so it
--- can be replaced with our own recordings (see "License" in CLAUDE.md).
+-- Checked against sightings in Classic Era: "south" and "southWest".
+--
+-- Keep all CMaNGOS data in this file, so it can be replaced with our own
+-- recordings (see "License" in CLAUDE.md).
 --
 -- Coordinates are map percentages (0-100). "points" is a flat list: x1, y1,
 -- x2, y2 and so on. Each route is a loop: the last point leads to the first.
@@ -134,4 +136,5 @@ ns.routes = {
 }
 
 -- Walking speed in yards per second, by NPC ID. They do not stop on the way.
-ns.walkSpeeds = { [6498] = 6, [6499] = 6, [6500] = 6, [6584] = 4 }
+-- 5.8 is measured in game; CMaNGOS has 6. King Mosh's 4 is from CMaNGOS.
+ns.walkSpeeds = { [6498] = 5.8, [6499] = 5.8, [6500] = 5.8, [6584] = 4 }
