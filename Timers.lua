@@ -8,9 +8,11 @@ local HEADER_HEIGHT = 20
 local ROW_HEIGHT = 15
 local PADDING = 8
 local COLUMN_GAP = 14
-local ARROW_SIZE = 12
-local ARROW_THICKNESS = 2
+local ARROW_SIZE = 14
+local ARROW_TEXTURE = "Interface\\AddOns\\DevilsaurHunter\\Textures\\Arrow" -- points up
+local ARROW_STEP = math.pi / 8 -- 22.5 degrees
 local ARROW_INTERVAL = 0.05 -- seconds
+local IN_VIEW = 3 -- seconds since it was seen
 local ARRIVED = 5 -- yards; no arrow when this close
 local MIN_SCALE, MAX_SCALE = 0.6, 2.5
 local COG_TEXTURE = "Interface\\WorldMap\\GEAR_64GREY"
@@ -34,23 +36,27 @@ local function isDead(record)
 	return record.killed and record.killed >= record.seen
 end
 
--- For example "Seen 4m ago at 34.5, 28.1, killed 12m ago?", or "Tyrant seen 4m
--- ago" with a name. A "?" means that it could have been the devilsaur of
--- another route.
-function ns.GetTimesText(slot, name)
-	local seen, seenMaybe, killed, killedMaybe = ns.GetTimes(slot)
+-- For example "4m ago at 34.5, 28.1, killed 12m ago", or "Tyrant 4m ago" with a
+-- name. While it is in view: "Tyrant at 34.5, 28.1", or "Tyrant in view" as long
+-- as the position is not known.
+function ns.GetTimesText(slot, npcID)
+	local seen, _, killed = ns.GetTimes(slot)
 	local record = ns.GetRecord(slot)
 	local parts = {}
 	if seen and not isDead(record) then
-		local place = record.x and string.format(" at %.1f, %.1f", record.x, record.y) or ""
-		table.insert(parts, "seen " .. formatAge(seen) .. place .. (seenMaybe and "?" or ""))
+		local place = record.x and string.format("at %.1f, %.1f", record.x, record.y)
+		if seen < IN_VIEW then
+			table.insert(parts, record.known and place or "in view")
+		else
+			table.insert(parts, formatAge(seen) .. (place and " " .. place or ""))
+		end
 	end
 	if killed then
-		table.insert(parts, "killed " .. formatAge(killed) .. (killedMaybe and "?" or ""))
+		table.insert(parts, "killed " .. formatAge(killed))
 	end
 	local text = #parts > 0 and table.concat(parts, ", ") or "not seen"
-	if name then
-		return name .. " " .. text
+	if npcID then
+		return ns.ColorName(npcID, ns.abilities[npcID].name) .. " " .. text
 	end
 	return text:sub(1, 1):upper() .. text:sub(2)
 end
@@ -60,45 +66,11 @@ local function updateText()
 	for _, row in ipairs(rows) do
 		local npcID = ns.GetLastType(row.slot)
 		-- King Mosh's own row does not need his name twice.
-		local name = npcID and row.slot ~= "kingMosh" and ns.abilities[npcID].name or nil
-		row.times:SetText(ns.GetTimesText(row.slot, name))
+		row.times:SetText(ns.GetTimesText(row.slot, row.slot ~= "kingMosh" and npcID or nil))
 		width = math.max(width, PADDING * 2 + ARROW_SIZE + 4 + row.label:GetStringWidth() + COLUMN_GAP
 			+ row.times:GetStringWidth())
 	end
 	frame:SetWidth(math.ceil(width / 10) * 10)
-end
-
--- Creates an arrow from three lines: the shaft and both sides of the head.
-local function createArrow(x, y, color)
-	local arrow = {}
-	for i = 1, 3 do
-		arrow[i] = frame:CreateLine(nil, "OVERLAY")
-		arrow[i]:SetColorTexture(color[1], color[2], color[3], 1)
-		arrow[i]:SetThickness(ARROW_THICKNESS)
-		arrow[i]:Hide()
-	end
-
-	-- "angle" is counterclockwise, and 0 is up.
-	function arrow:Point(angle)
-		local radius = ARROW_SIZE / 2
-		local upX, upY = -math.sin(angle), math.cos(angle)
-		local tipX, tipY = x + upX * radius, y + upY * radius
-		local function draw(line, toX, toY)
-			line:SetStartPoint("TOPLEFT", frame, tipX, tipY)
-			line:SetEndPoint("TOPLEFT", frame, toX, toY)
-			line:Show()
-		end
-		draw(self[1], x - upX * radius, y - upY * radius)
-		draw(self[2], x + upY * radius * 0.7, y - upX * radius * 0.7)
-		draw(self[3], x - upY * radius * 0.7, y + upX * radius * 0.7)
-	end
-
-	function arrow:Hide()
-		for i = 1, 3 do
-			self[i]:Hide()
-		end
-	end
-	return arrow
 end
 
 -- Points each arrow to the devilsaur while it is in view, and to where it was
@@ -114,18 +86,20 @@ local function updateArrows()
 		local record = ns.GetRecord(row.slot)
 		local show = false
 		if north and facing and record and ns.GetTimes(row.slot) and not isDead(record) then
-			local place = spots[row.slot] or record
-			if place.north then
+			local spot = spots[row.slot]
+			local place = spot or record
+			-- It is in view, but the position is not known.
+			local isUnknown = not spot and ns.GetTimes(row.slot) < IN_VIEW
+			if place.north and not isUnknown then
 				local dNorth, dWest = place.north - north, place.west - west
 				if dNorth * dNorth + dWest * dWest > ARRIVED * ARRIVED then
 					show = true
-					row.arrow:Point(math.atan2(dWest, dNorth) - facing)
+					local angle = math.atan2(dWest, dNorth) - facing
+					row.arrow:SetRotation(math.floor(angle / ARROW_STEP + 0.5) * ARROW_STEP)
 				end
 			end
 		end
-		if not show then
-			row.arrow:Hide()
-		end
+		row.arrow:SetShown(show)
 	end
 end
 
@@ -145,10 +119,16 @@ end
 
 local function addRow(slot, name, color)
 	local y = -PADDING - HEADER_HEIGHT - ROW_HEIGHT * #rows
-	local arrow = createArrow(PADDING + ARROW_SIZE / 2, y - 5, color)
+	local arrow = frame:CreateTexture(nil, "OVERLAY")
+	arrow:SetTexture(ARROW_TEXTURE)
+	arrow:SetVertexColor(color[1], color[2], color[3])
+	arrow:SetSize(ARROW_SIZE, ARROW_SIZE)
+	arrow:SetPoint("CENTER", frame, "TOPLEFT", PADDING + ARROW_SIZE / 2, y - 5)
+	arrow:Hide()
 	local label = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	label:SetPoint("TOPLEFT", PADDING + ARROW_SIZE + 4, y)
-	label:SetTextColor(color[1], color[2], color[3])
+	local textColor = ns.GetTextColor(slot)
+	label:SetTextColor(textColor[1], textColor[2], textColor[3])
 	label:SetText(name)
 	local times = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	times:SetPoint("TOPRIGHT", -PADDING, y)
@@ -255,7 +235,6 @@ local function createWindow()
 	for _, key in ipairs(ns.routeOrder) do
 		addRow(key, ns.routeNames[key], ns.routeColors[key])
 	end
-	addRow(ns.MOSH_REGULAR_SLOT, "Regular on his path", { 0.8, 0.8, 0.8 })
 	frame:SetSize(MIN_WIDTH, PADDING * 2 + HEADER_HEIGHT + ROW_HEIGHT * #rows)
 	createGrip()
 	createCog()

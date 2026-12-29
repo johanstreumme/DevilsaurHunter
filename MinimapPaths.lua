@@ -186,7 +186,7 @@ local function updateTooltip()
 		end
 	elseif isOurs or not GameTooltip:IsShown() then
 		GameTooltip:SetOwner(canvas, "ANCHOR_CURSOR")
-		ns.AddTimesToTooltip(spot.slot, ns.GetDevilsaurTitle(spot.key), ns.routeColors[spot.key], spot.isHere)
+		ns.AddTimesToTooltip(spot.slot, ns.routeNames[spot.key], ns.GetTextColor(spot.key), spot.isHere)
 		GameTooltip:Show()
 	end
 end

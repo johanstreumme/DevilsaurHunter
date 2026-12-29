@@ -96,7 +96,8 @@ function ns.Learn(key, history)
 	local copy = {}
 	for i, sample in ipairs(history) do
 		copy[i] = { clock = sample.clock, north = sample.north, west = sample.west,
-			shortest = sample.shortest, longest = sample.longest }
+			shortest = sample.shortest, longest = sample.longest,
+			behind = sample.behind, facing = sample.facing }
 	end
 	table.insert(jobs, { key = key, history = copy, fits = {} })
 	if not worker then

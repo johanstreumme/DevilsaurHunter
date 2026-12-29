@@ -12,6 +12,7 @@ ns.defaults = {
 		worldMapPaths = true,
 		warning = true,
 		warningSound = true,
+		noIconFlash = false,
 		timers = true,
 		noEstimates = false,
 		learning = true, -- for development; turn off or remove before a release
@@ -33,20 +34,20 @@ ns.routeColors = {
 	kingMosh = { 1.00, 0.15, 0.15 },
 }
 
+-- The color of a route's name. Red text is hard to read, so King Mosh is lighter.
+function ns.GetTextColor(key)
+	return key == "kingMosh" and { 1, 0.5, 0.5 } or ns.routeColors[key]
+end
+
 ns.routeNames = {
 	west = "West",
 	southWest = "South-west",
 	south = "South",
-	central = "South-east",
+	central = "Middle",
 	east = "East",
 	northEast = "North-east",
 	kingMosh = "King Mosh",
 }
-
--- For tooltips on the maps: "South-west devilsaur".
-function ns.GetDevilsaurTitle(key)
-	return key == "kingMosh" and ns.routeNames[key] or ns.routeNames[key] .. " devilsaur"
-end
 
 ns.routeOrder = { "northEast", "east", "central", "south", "southWest", "west", "kingMosh" }
 

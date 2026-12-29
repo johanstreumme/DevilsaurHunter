@@ -3,7 +3,7 @@ local _, ns = ...
 
 local LINE_THICKNESS = 2.5
 local LINE_ALPHA = 0.85
-local OUTLINE_WIDTH = 2 -- on each side of a line
+local OUTLINE_WIDTH = 1 -- on each side of a line
 local OUTLINE_ALPHA = 0.25
 local HOVER_DISTANCE = 6 -- how close the mouse must be to a line
 local HOVER_INTERVAL = 0.1 -- seconds
@@ -28,8 +28,7 @@ function ns.AddTimesToTooltip(slot, title, color, isHere)
 	if npcID then
 		GameTooltip:AddLine((isHere and "Last seen here: " or "Last seen: ") .. ns.GetTypeText(npcID, name), 1, 1, 1)
 	end
-	local times = ns.GetTimesText(slot):gsub("^Seen ", "")
-	GameTooltip:AddLine(times, 1, 1, 1)
+	GameTooltip:AddLine(ns.GetTimesText(slot), 1, 1, 1)
 end
 
 -- Returns the routes under the mouse as key -> true, how many there are, and
@@ -92,9 +91,10 @@ local function updateTooltip()
 	GameTooltip:SetOwner(canvas, "ANCHOR_CURSOR")
 	for _, key in ipairs(ns.routeOrder) do
 		if hovered[key] then
-			ns.AddTimesToTooltip(key, ns.GetDevilsaurTitle(key), ns.routeColors[key], here[key])
-			if key == "kingMosh" then
-				ns.AddTimesToTooltip(ns.MOSH_REGULAR_SLOT, "Regular devilsaur on his path", { 0.8, 0.8, 0.8 },
+			ns.AddTimesToTooltip(key, ns.routeNames[key], ns.GetTextColor(key), here[key])
+			-- Another devilsaur on his path means that he was not up.
+			if key == "kingMosh" and ns.GetLastType(ns.MOSH_REGULAR_SLOT) then
+				ns.AddTimesToTooltip(ns.MOSH_REGULAR_SLOT, "Another devilsaur was here instead of him", { 0.8, 0.8, 0.8 },
 					here[ns.MOSH_REGULAR_SLOT])
 			end
 		end

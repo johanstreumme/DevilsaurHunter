@@ -15,6 +15,8 @@ local HISTORY_SIZE = 40
 local LEARN_INTERVAL = 45 -- seconds of watching between lessons, see Learning.lua
 local ACTIVE_RANGE = 100 -- yards; further away from the player, it is taken to stand still
 local MAX_TICK = 5 -- seconds; longer steps mean that the player was not in the game
+local RECENT = 30 -- seconds; only these samples decide the place and direction
+local NEW_SIGHTING = 8 -- seconds out of view before it starts from scratch
 local FAR = 100 -- yards; the longest distance when the game gives no range
 local TRACK_AGE = 10 * 60 -- seconds that positions are remembered
 local MAX_AGE = 8 * 60 * 60 -- seconds; older times are deleted
@@ -54,10 +56,10 @@ end
 -- The saved times of this realm, by slot. A record can have:
 --   seen, killed: times; seenMaybe, killedMaybe: whether they are uncertain
 --   guid, npcID, name: of the one last seen; killedGUID
---   progress: its place on the route (see ns.FindProgress)
---   known: whether its direction is known; hold: its first place until then
+--   progress, way: its place and way around on the route (see ns.FindProgress)
+--   known: whether its position is known well enough to show it
 --   clock, seenClock: the clock of its track at that place, and when last seen
---   x, y (map percent), north, west (yards): where the player was then
+--   x, y (map percent), north, west (yards): its place on the route then
 local function getStore()
 	local realm = GetRealmName()
 	local all = ns.db.sightings
@@ -84,13 +86,14 @@ local function deleteOldTimes()
 			if record.seen and now - record.seen > MAX_AGE then
 				record.seen, record.seenMaybe, record.guid = nil, nil, nil
 				record.npcID, record.name, record.progress, record.clock, record.seenClock = nil, nil, nil, nil, nil
-				record.known, record.hold = nil, nil
+				record.known, record.way = nil, nil
 				record.x, record.y, record.north, record.west = nil, nil, nil, nil
 			end
 			if record.killed and now - record.killed > MAX_AGE then
 				record.killed, record.killedMaybe, record.killedGUID = nil, nil, nil
 			end
-			if not record.seen and not record.killed then
+			local isCopy = slot == ns.MOSH_REGULAR_SLOT and record.seenMaybe -- from older versions
+			if isCopy or (not record.seen and not record.killed) then
 				store[slot] = nil
 			end
 		end
@@ -174,6 +177,16 @@ function ns.GetTrack(guid)
 	return tracks and tracks[guid]
 end
 
+-- Returns whether the devilsaur is behind the camera, or nil if it has no
+-- nameplate.
+local function isBehindCamera(guid)
+	for unit, visibleGUID in pairs(visible) do
+		if visibleGUID == guid then
+			return C_NamePlateManager.IsNamePlateUnitBehindCamera(unit)
+		end
+	end
+end
+
 -- Remembers where the player is and how far away the devilsaur is, to find out
 -- where it is on its route. "unit" is nil if it was only in the combat log.
 local function addToHistory(track, unit, north, west)
@@ -192,10 +205,12 @@ local function addToHistory(track, unit, north, west)
 	if unit then
 		shortest, longest = ns.GetRange(unit)
 	end
-	longest = longest or math.max(FAR, shortest)
+	longest = longest or math.max(FAR, shortest * 2)
+	local behind = isBehindCamera(track.guid)
 	if not previous or track.clock - previous.clock >= HISTORY_INTERVAL
-		or shortest ~= previous.shortest or longest ~= previous.longest then
-		local sample = { clock = track.clock, north = north, west = west, shortest = shortest, longest = longest }
+		or shortest ~= previous.shortest or longest ~= previous.longest or behind ~= previous.behind then
+		local sample = { clock = track.clock, north = north, west = west, shortest = shortest, longest = longest,
+			behind = behind, facing = GetPlayerFacing() }
 		table.insert(history, sample)
 		if #history > HISTORY_SIZE then
 			table.remove(history, 1)
@@ -262,10 +277,23 @@ local function getSlots(track)
 	if route then
 		slots[route] = possible > 1 or onMoshPath
 	end
-	if onMoshPath then
-		slots[ns.MOSH_REGULAR_SLOT] = possible > 0
+	-- Where his path runs close to another route, it is just the devilsaur of
+	-- that route.
+	if onMoshPath and possible == 0 then
+		slots[ns.MOSH_REGULAR_SLOT] = false
 	end
 	return slots
+end
+
+-- An unexpected turn must show quickly, so older samples are left out.
+local function getRecentSamples(history)
+	local recent = {}
+	for _, sample in ipairs(history) do
+		if history[#history].clock - sample.clock <= RECENT then
+			table.insert(recent, sample)
+		end
+	end
+	return recent
 end
 
 -- Saves the time in the right slots. If a better position shows that an
@@ -290,25 +318,30 @@ local function save(track, killed)
 		record.progress2 = nil -- from an older version
 		record.guid, record.seen, record.seenMaybe = track.guid, now, maybe
 		record.npcID, record.name = track.npcID, track.name
-		record.x, record.y, record.north, record.west = track.x, track.y, track.north, track.west
 		if #track.history > 0 then
 			local speed = ns.GetWalkSpeed(ns.GetRouteOfSlot(slot), track.npcID)
 			local expected
-			if before and before.guid == track.guid and before.progress and before.clock then
-				expected = before.progress + speed * (track.history[#track.history].clock - before.clock)
+			local sameOne = before and before.guid == track.guid and not track.isNew
+			if sameOne and before.progress and before.clock then
+				expected = before.progress + (before.way or 1) * speed * (track.history[#track.history].clock - before.clock)
 			end
-			local known
-			record.progress, known = ns.FindProgress(slot, track.npcID, track.history, expected)
-			-- Once the direction is known, it stays known for this devilsaur.
-			local sameOne = before and before.guid == track.guid
-			record.known = known or (sameOne and before.known) or nil
-			if record.known or not record.progress then
-				record.hold = nil
-			elseif not sameOne or not record.hold or now - before.seen > 5 then
-				record.hold = ns.GetHoldPlace(slot, record.progress)
-			end
+			local known, _
+			record.progress, known, _, record.way = ns.FindProgress(slot, track.npcID, getRecentSamples(track.history),
+				expected, before and before.way or 1, sameOne and before.known)
+			record.known = known or nil
+			record.hold = nil -- from an older version
 			record.clock = track.history[#track.history].clock
 			record.seenClock = track.clock
+		end
+		if track.north then
+			local progress = record.progress
+			if progress then
+				progress = progress + (record.way or 1) * (track.clock - record.clock) * ns.GetWalkSpeed(slot, track.npcID)
+			end
+			local place = ns.GetRoutePlace(slot, progress, track.north, track.west)
+			if place then
+				record.north, record.west, record.x, record.y = place.north, place.west, place.x, place.y
+			end
 		end
 		if killed then
 			record.killedGUID, record.killed, record.killedMaybe = track.guid, now, maybe
@@ -354,6 +387,11 @@ local function onSeen(guid, npcID, name, unit)
 	local sinceLastSeen = track.lastSeen and now - track.lastSeen
 	if sinceLastSeen and sinceLastSeen >= 20 then
 		ns.LogFound(track, sinceLastSeen)
+	end
+	-- It can come back from the other side, so the old samples say nothing.
+	track.isNew = sinceLastSeen and sinceLastSeen >= NEW_SIGHTING
+	if track.isNew then
+		track.history, track.learnedUntil, track.fought = {}, nil, nil
 	end
 	track.lastSeen = now
 	track.name = name or track.name
@@ -415,7 +453,8 @@ local function onEvent(_, event, unit)
 	if event == "COMBAT_LOG_EVENT_UNFILTERED" then
 		onCombatLog()
 	elseif event == "NAME_PLATE_UNIT_ADDED" then
-		visible[unit] = checkUnit(unit)
+		visible[unit] = getDevilsaurID(UnitGUID(unit)) and UnitGUID(unit) or nil
+		checkUnit(unit)
 	elseif event == "NAME_PLATE_UNIT_REMOVED" then
 		visible[unit] = nil
 	elseif event == "UPDATE_MOUSEOVER_UNIT" then

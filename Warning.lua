@@ -46,7 +46,9 @@ local function warn(npcID, name)
 	local isKingMosh = npcID == KING_MOSH
 	show((name or "Devilsaur") .. " nearby!", isKingMosh and ns.routeColors.kingMosh or { 1, 0.82, 0 },
 		ns.abilities[npcID])
-	FlashClientIcon() -- the Dock or taskbar icon, if the game is in the background
+	if not ns.db.settings.noIconFlash then
+		FlashClientIcon() -- the Dock or taskbar icon, if the game is in the background
+	end
 	if ns.db.settings.warningSound then
 		PlaySound(isKingMosh and SOUNDKIT.ALARM_CLOCK_WARNING_3 or SOUNDKIT.RAID_WARNING, "Master")
 	end

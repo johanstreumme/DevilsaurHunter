@@ -12,16 +12,16 @@ All features are built and show in game. Still to verify: the accuracy of the ro
 2. **Options window**, opened from the game's Options > AddOns or with `/dst`. It gets a setting for each feature below as that feature is built.
 3. **Paths on the minimap**, with a setting (default on). King Mosh's route is red. All 7 must be visible the whole time in the zone, so a route that is out of range gets a marker on the minimap's edge that points to its closest part.
 4. **Paths and spawn points on the world map** of Un'Goro, for the 6 devilsaurs and King Mosh, with a setting (default on).
-5. **Sightings and warning.** When a devilsaur comes into view, the player gets a text and a sound, with the abilities of that devilsaur (such as fear). Each one warns once, then stays quiet until it has been out of sight for 5 minutes. King Mosh has his own color and sound. If the game is in the background, its Dock or taskbar icon asks for attention (`FlashClientIcon`). `/dst test` shows the warning.
-6. **Last seen timer** for each devilsaur, in a window that can be dragged and resized, with a cog that opens the settings. Each row has the name of the route ("East") and a text like "Tyrant seen 4m ago at 34.5, 28.1". The place is where I stood, not where the devilsaur was. An arrow points to the devilsaur while it is in view, and to where it was last seen after that, and turns as I move. Hovering over a row shows the abilities (such as fear).
+5. **Sightings and warning.** When a devilsaur comes into view, the player gets a text and a sound, with the abilities of that devilsaur (such as fear). Each one warns once, then stays quiet until it has been out of sight for 5 minutes. King Mosh has his own color and sound. If the game is in the background, its Dock or taskbar icon asks for attention (`FlashClientIcon`), unless the setting "Do not alert me outside the game" is on (default off). `/dst test` shows the warning.
+6. **Last seen timer** for each devilsaur, in a window that can be dragged and resized, with a cog that opens the settings. Each row has the name of the route ("East") and a text like "Tyrant 4m ago at 34.5, 28.1". The place is always on the route, never where I stood: the estimated place of the devilsaur, or else the part of the route that was closest to me. An arrow points to the devilsaur while it is in view, and to where it was last seen after that, and turns as I move, in steps of 22.5 degrees. Hovering over a row shows the abilities (such as fear).
 7. **Last killed timer** for each devilsaur, only shown if a kill has been recorded.
-8. **Position.** While a devilsaur is in view, a dot in the color of the route (50% opacity, black outline) shows where it is. The dot does not move until the direction is known. When it goes out of sight, the dot becomes a slightly larger area with 50% opacity. It only says "Last seen here" in a tooltip, on both maps. The area does not move, and disappears after 10 minutes or when a kill is recorded. There is never more than one dot or area on a route. The route of the devilsaur seen last pulsates, so I can see which one I am tracking. King Mosh moves erratically, so he gets no dot, only the area, at the place where I stood. The setting "Do not estimate position of devilsaurs" (default off) does the same for the others.
+8. **Position.** While a devilsaur is in view, a dot in the color of the route (50% opacity, black outline) shows where it is. The dot and the arrow are hidden while the position is not certain (`known`): nothing is better than a confusing guess. The row then says "Tyrant in view". When it goes out of sight, the dot becomes a slightly larger area with 50% opacity. It only says "Last seen here" in a tooltip, on both maps. The area does not move, and disappears after 10 minutes or when a kill is recorded. There is never more than one dot or area on a route. The route of the devilsaur seen last pulsates, so I can see which one I am tracking. King Mosh moves erratically, so he gets no dot, only the area, at the part of his route that was closest to me. The setting "Do not estimate position of devilsaurs" (default off) does the same for the others.
 
 Hovering over a route on the world map shows its times, and the type and abilities of the devilsaur last seen there.
 
 Both timers expire after 8 hours: stop showing them, and delete the saved time. This goes for King Mosh too.
 
-For King Mosh's path, also show when a *regular* devilsaur was last seen there instead of him. That matters more than his kill time.
+For King Mosh's path, also show when a *regular* devilsaur was last seen there instead of him. That matters more than his kill time. It is only in the tooltip of his path ("Another devilsaur was here instead of him"), not in the tracking window, where it was confusing.
 
 King Mosh, the rare elite devilsaur, is included in every feature. He is very dangerous and rarely killed, so sightings and the warning matter more for him than the kill timer. Make him easy to tell apart from the other 6.
 
@@ -53,6 +53,7 @@ The repo's top folder is the addon. Link the game's `AddOns/DevilsaurHunter` to 
 - `MinimapPaths.lua`: the routes on the minimap
 - `WorldMapPaths.lua`: the routes and spawn points on the world map
 - `Routes.lua`: route and spawn point of each devilsaur, in `ns.routes`
+- `Textures/Arrow.tga`: the arrow in the tracking window, our own drawing, in grey so that the addon can color it
 - `Media/`: the logo for the CurseForge page, not packaged. Based on an icon by Lorc (CC BY 3.0), so keep the credit in the README and on CurseForge. The addon list uses a game icon.
 - `.pkgmeta`, `.github/workflows/release.yml`: packaging and release. List files that players don't need under `ignore` in `.pkgmeta`.
 
@@ -86,14 +87,14 @@ Ways to detect a devilsaur:
 
 Things to handle:
 
-- A GUID does not say which of the 6 a devilsaur is. Match it by the closest path. Do not rely on the NPC ID for this, because the sources disagree on which type walks which path. Paths overlap, so handle uncertain matches. King Mosh has his own NPC ID, so he is always certain. More than half of his route runs close to `west` or `southWest`, so a regular devilsaur there is saved for both and marked with "?".
+- A GUID does not say which of the 6 a devilsaur is. Match it by the closest path. Do not rely on the NPC ID for this, because the sources disagree on which type walks which path. Paths overlap, so handle uncertain matches. King Mosh has his own NPC ID, so he is always certain. More than half of his route runs close to `west` or `southWest`, so a regular devilsaur there is only saved for that route. It only counts as "instead of him" on the part of his route that no other route is near. The records know that they are uncertain (`seenMaybe`), but I do not want a "?" in the texts. While a devilsaur is in view, show only the coordinates, not "seen 0s ago".
 - Realms can have layers, each with its own devilsaurs. A timer from one layer is wrong on another. `zoneUID` in the GUID should tell layers apart; test this in game.
 - Save timers per realm, and use `GetServerTime()` so they survive a `/reload` or logout.
 - Kills out of combat log range are missed. Do not show "alive" as a fact.
 
-To find the place and direction, `Estimates.lua` tries every place on the route against samples of my position and the range to the devilsaur. Range alone cannot give the direction while I stand still on a straight stretch, so then the dot stays where the devilsaur was first seen. A fight pauses the walk. The samples are saved for 10 minutes (`ns.db.tracks`), so they survive a `/reload`.
+To find the place and direction, `Estimates.lua` tries every place on the route against samples of my position and the range to the devilsaur. With a nameplate, the game also says whether it is behind the camera (`C_NamePlateManager.IsNamePlateUnitBehindCamera`), which together with my facing rules out half of the places. The game never gives the direction to a target, not even with Hunter's Mark. Range alone cannot give the direction while I stand still on a straight stretch, so then the position can stay unknown. Only the last 30 seconds count, and it starts from scratch after 8 seconds out of view, so that a turn shows quickly. A route that is a one-way loop can be marked with `oneWay`, and then both ways around are tried. None has it now. A fight pauses the walk. The samples are saved for 10 minutes (`ns.db.tracks`), so they survive a `/reload`.
 
-Devilsaurs seem to stay put when no player is near: I saw it in game, and community-made WoW servers work that way, with a distance of about 100 yards. So the clock that is used to compare samples only runs while I am in the game and within 100 yards of the devilsaur (`ACTIVE_RANGE` in `Sightings.lua`). Other players can still make it walk without me knowing. The `found` lines in the log show how far off an estimate was when I found the devilsaur again; use them to check this.
+Devilsaurs seem to stay put when no player is near: I saw it in game, my log shows it (a Tyrant was 5 to 37 yards from the estimate after 3 to 8 minutes out of sight, in three of four cases), and community-made WoW servers work that way, with a distance of about 100 yards. So the clock that is used to compare samples only runs while I am in the game and within 100 yards of the devilsaur (`ACTIVE_RANGE` in `Sightings.lua`). Other players can still make it walk without me knowing. The `found` lines in the log show how far off an estimate was when I found the devilsaur again; use them to check this.
 
 Estimates start from the walking speeds in `Routes.lua` (6 yards a second), which seemed a bit too fast in game. While in development, `Learning.lua` adjusts the speed for each route from what I see (setting "Learn the walking speed", default on). A lap takes about 2 to 8 minutes, so the error grows quickly if the speed or the route is a little off. `/dst status` shows the learned speeds.
 
@@ -125,7 +126,8 @@ RestedXP Guides (https://github.com/RestedXP/RXPGuides, `DB/classic/dangerousMob
 How the two compare:
 
 - `northEast`, `east` and `southWest` match closely.
-- `west`, `south` and `central` overlap, but RestedXP's routes go further. Check these first in game: `west` further south, `south` further south, and `central` further north and south.
+- `west` overlaps, but RestedXP's route goes further south. The map on https://devilsaur.com agrees with ours.
+- `south` and `central` were small loops in CMaNGOS. RestedXP, the VMaNGOS database and devilsaur.com all show long lines that go back the same way, so we drew our own rough lines for these two. The first thing to verify in game.
 - They disagree on which type of devilsaur walks which route, so `npcID` in `Routes.lua` is a hint, not a fact.
 
 ## License

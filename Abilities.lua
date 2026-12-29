@@ -11,8 +11,13 @@ ns.abilities = {
 	[6584] = { name = "King Mosh", short = FEAR .. ", bleed", text = "CAN FEAR (Terrifying Roar), area damage, bleed", fear = true },
 }
 
+-- Makes the name of a type stand out: light yellow, or light red for King Mosh.
+function ns.ColorName(npcID, name)
+	return (npcID == 6584 and "|cffff8080" or "|cffffff99") .. name .. "|r"
+end
+
 -- For example "Tyrant Devilsaur (fear)".
 function ns.GetTypeText(npcID, name)
 	local kind = ns.abilities[npcID]
-	return (name or kind.name) .. " (" .. kind.short .. ")"
+	return ns.ColorName(npcID, name or kind.name) .. " (" .. kind.short .. ")"
 end
