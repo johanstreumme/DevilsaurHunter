@@ -37,11 +37,16 @@ ns.routeNames = {
 	west = "West",
 	southWest = "South-west",
 	south = "South",
-	central = "Center",
+	central = "South-east",
 	east = "East",
 	northEast = "North-east",
 	kingMosh = "King Mosh",
 }
+
+-- For tooltips on the maps: "South-west devilsaur".
+function ns.GetDevilsaurTitle(key)
+	return key == "kingMosh" and ns.routeNames[key] or ns.routeNames[key] .. " devilsaur"
+end
 
 ns.routeOrder = { "northEast", "east", "central", "south", "southWest", "west", "kingMosh" }
 

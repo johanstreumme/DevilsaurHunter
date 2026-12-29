@@ -3,37 +3,33 @@ local _, ns = ...
 
 local LINE_THICKNESS = 2.5
 local LINE_ALPHA = 0.85
+local OUTLINE_WIDTH = 2 -- on each side of a line
+local OUTLINE_ALPHA = 0.25
 local HOVER_DISTANCE = 6 -- how close the mouse must be to a line
 local HOVER_INTERVAL = 0.1 -- seconds
-local DOT_SIZE = 9
+local DOT_SIZE = 6
 local ESTIMATE_SIZE = 12
 local AREA_SIZE = 26
 local PULSE_INTERVAL = 0.05 -- seconds
 
 local canvas
 local lines = {}
+local outlines = {}
 local dots = {} -- spawn points
 local estimateDots = {} -- devilsaurs in view
 local areas = {} -- where they were last seen
 local enabled = false
 
+-- For example "Last seen: Tyrant Devilsaur (fear)" and "4m ago at 74.0, 47.7".
 -- "isHere" is true when the mouse is on the place where it was last seen.
 function ns.AddTimesToTooltip(slot, title, color, isHere)
 	GameTooltip:AddLine(title, color[1], color[2], color[3])
-	if isHere then
-		GameTooltip:AddLine("Last seen here", 1, 0.82, 0)
-	end
-	GameTooltip:AddLine(ns.GetTimesText(slot), 1, 1, 1)
 	local npcID, name = ns.GetLastType(slot)
 	if npcID then
-		local kind = ns.abilities[npcID]
-		GameTooltip:AddLine("Last one: " .. (name or kind.name), 1, 0.82, 0)
-		if kind.fear then
-			GameTooltip:AddLine(kind.text, 1, 0.3, 0.3)
-		else
-			GameTooltip:AddLine(kind.text, 1, 1, 1)
-		end
+		GameTooltip:AddLine((isHere and "Last seen here: " or "Last seen: ") .. ns.GetTypeText(npcID, name), 1, 1, 1)
 	end
+	local times = ns.GetTimesText(slot):gsub("^Seen ", "")
+	GameTooltip:AddLine(times, 1, 1, 1)
 end
 
 -- Returns the routes under the mouse as key -> true, how many there are, and
@@ -96,7 +92,7 @@ local function updateTooltip()
 	GameTooltip:SetOwner(canvas, "ANCHOR_CURSOR")
 	for _, key in ipairs(ns.routeOrder) do
 		if hovered[key] then
-			ns.AddTimesToTooltip(key, ns.routeNames[key], ns.routeColors[key], here[key])
+			ns.AddTimesToTooltip(key, ns.GetDevilsaurTitle(key), ns.routeColors[key], here[key])
 			if key == "kingMosh" then
 				ns.AddTimesToTooltip(ns.MOSH_REGULAR_SLOT, "Regular devilsaur on his path", { 0.8, 0.8, 0.8 },
 					here[ns.MOSH_REGULAR_SLOT])
@@ -120,8 +116,8 @@ local function drawEstimates()
 		local x, y = estimate.x / 100 * width, -estimate.y / 100 * height
 		if estimate.inView then
 			dotCount = dotCount + 1
-			estimateDots[dotCount] = estimateDots[dotCount] or ns.CreateDot(canvas, { 1, 1, 1 })
-			estimateDots[dotCount]:Place(estimate.key, ESTIMATE_SIZE / scale, 3 / scale, "TOPLEFT", x, y)
+			estimateDots[dotCount] = estimateDots[dotCount] or ns.CreateDot(canvas, ns.DOT_ALPHA, ns.DOT_ALPHA)
+			estimateDots[dotCount]:Place(estimate.key, ESTIMATE_SIZE / scale, 2 / scale, "TOPLEFT", x, y)
 		else
 			areaCount = areaCount + 1
 			areas[areaCount] = areas[areaCount] or ns.CreateArea(canvas)
@@ -145,11 +141,13 @@ local function createCanvas()
 
 	for i, segment in ipairs(ns.segments) do
 		local color = ns.routeColors[segment.key]
+		outlines[i] = canvas:CreateLine(nil, "BORDER") -- below every line
+		outlines[i]:SetColorTexture(0, 0, 0, OUTLINE_ALPHA)
 		lines[i] = canvas:CreateLine(nil, "ARTWORK")
 		lines[i]:SetColorTexture(color[1], color[2], color[3], LINE_ALPHA)
 	end
 	for key, route in pairs(ns.routes) do
-		table.insert(dots, { key = key, spawn = route.spawn, dot = ns.CreateDot(canvas, { 0, 0, 0 }) })
+		table.insert(dots, { key = key, spawn = route.spawn, dot = ns.CreateDot(canvas, 1, OUTLINE_ALPHA) })
 	end
 
 	local elapsedTime, pulseTime = 0, 0
@@ -191,11 +189,14 @@ local function refresh()
 	for i, segment in ipairs(ns.segments) do
 		local from, to = segment.from, segment.to
 		lines[i]:SetThickness(LINE_THICKNESS / scale)
-		lines[i]:SetStartPoint("TOPLEFT", canvas, from.x / 100 * width, -from.y / 100 * height)
-		lines[i]:SetEndPoint("TOPLEFT", canvas, to.x / 100 * width, -to.y / 100 * height)
+		outlines[i]:SetThickness((LINE_THICKNESS + 2 * OUTLINE_WIDTH) / scale)
+		for _, line in ipairs({ outlines[i], lines[i] }) do
+			line:SetStartPoint("TOPLEFT", canvas, from.x / 100 * width, -from.y / 100 * height)
+			line:SetEndPoint("TOPLEFT", canvas, to.x / 100 * width, -to.y / 100 * height)
+		end
 	end
 	for _, spawnPoint in ipairs(dots) do
-		spawnPoint.dot:Place(spawnPoint.key, DOT_SIZE / scale, 2 / scale, "TOPLEFT",
+		spawnPoint.dot:Place(spawnPoint.key, DOT_SIZE / scale, 1.5 / scale, "TOPLEFT",
 			spawnPoint.spawn[1] / 100 * width, -spawnPoint.spawn[2] / 100 * height)
 	end
 	canvas:Show()

@@ -4,7 +4,7 @@ A World of Warcraft Classic Era addon that makes it easy to spot and hunt the de
 
 ## Status
 
-All features are built. Features 1 to 4 show in game, but the accuracy of the routes is not verified yet. Features 5 to 8 are not tested in game yet: two devilsaurs were spotted without any reaction, and the cause is not confirmed (perhaps nameplates).
+All features are built and show in game. Still to verify: the accuracy of the routes, the walking speed, and that devilsaurs stay put when no player is near.
 
 ## Features (v1), in build order
 
@@ -12,10 +12,10 @@ All features are built. Features 1 to 4 show in game, but the accuracy of the ro
 2. **Options window**, opened from the game's Options > AddOns or with `/dst`. It gets a setting for each feature below as that feature is built.
 3. **Paths on the minimap**, with a setting (default on). King Mosh's route is red. All 7 must be visible the whole time in the zone, so a route that is out of range gets a marker on the minimap's edge that points to its closest part.
 4. **Paths and spawn points on the world map** of Un'Goro, for the 6 devilsaurs and King Mosh, with a setting (default on).
-5. **Sightings and warning.** When a devilsaur comes into view, the player gets a text and a sound, with the abilities of that devilsaur (such as fear). Each one warns once, then stays quiet until it has been out of sight for 5 minutes. King Mosh has his own color and sound. `/dst test` shows the warning.
-6. **Last seen timer** for each devilsaur, in a window that can be dragged and resized, with a cog that opens the settings. It says "seen 4m ago at 34.5, 28.1", with an arrow that points there as I move and turn. The place is where I stood, not where the devilsaur was.
+5. **Sightings and warning.** When a devilsaur comes into view, the player gets a text and a sound, with the abilities of that devilsaur (such as fear). Each one warns once, then stays quiet until it has been out of sight for 5 minutes. King Mosh has his own color and sound. If the game is in the background, its Dock or taskbar icon asks for attention (`FlashClientIcon`). `/dst test` shows the warning.
+6. **Last seen timer** for each devilsaur, in a window that can be dragged and resized, with a cog that opens the settings. Each row has the name of the route ("East") and a text like "Tyrant seen 4m ago at 34.5, 28.1". The place is where I stood, not where the devilsaur was. An arrow points to the devilsaur while it is in view, and to where it was last seen after that, and turns as I move. Hovering over a row shows the abilities (such as fear).
 7. **Last killed timer** for each devilsaur, only shown if a kill has been recorded.
-8. **Position.** While a devilsaur is in view, a dot with a white ring shows where it is on its route. When it goes out of sight, the dot becomes a slightly larger area with 50% opacity. It only says "Last seen here" in a tooltip, on both maps. The area does not move, and disappears after 10 minutes or when a kill is recorded. There is never more than one dot or area on a route. The route of the devilsaur seen last pulsates, so I can see which one I am tracking. King Mosh moves erratically, so he gets no dot, only the area, at the place where I stood. The setting "Do not estimate position of devilsaurs" (default off) does the same for the others.
+8. **Position.** While a devilsaur is in view, a dot in the color of the route (50% opacity, black outline) shows where it is. The dot does not move until the direction is known. When it goes out of sight, the dot becomes a slightly larger area with 50% opacity. It only says "Last seen here" in a tooltip, on both maps. The area does not move, and disappears after 10 minutes or when a kill is recorded. There is never more than one dot or area on a route. The route of the devilsaur seen last pulsates, so I can see which one I am tracking. King Mosh moves erratically, so he gets no dot, only the area, at the place where I stood. The setting "Do not estimate position of devilsaurs" (default off) does the same for the others.
 
 Hovering over a route on the world map shows its times, and the type and abilities of the devilsaur last seen there.
 
@@ -91,7 +91,7 @@ Things to handle:
 - Save timers per realm, and use `GetServerTime()` so they survive a `/reload` or logout.
 - Kills out of combat log range are missed. Do not show "alive" as a fact.
 
-To find the place and direction, `Estimates.lua` tries every place on the route against samples of my position and the range to the devilsaur. Range alone cannot give the direction while I stand still on a straight stretch, so then the dot can go the wrong way. A fight pauses the walk. The samples are saved for 10 minutes (`ns.db.tracks`), so they survive a `/reload`.
+To find the place and direction, `Estimates.lua` tries every place on the route against samples of my position and the range to the devilsaur. Range alone cannot give the direction while I stand still on a straight stretch, so then the dot stays where the devilsaur was first seen. A fight pauses the walk. The samples are saved for 10 minutes (`ns.db.tracks`), so they survive a `/reload`.
 
 Devilsaurs seem to stay put when no player is near: I saw it in game, and community-made WoW servers work that way, with a distance of about 100 yards. So the clock that is used to compare samples only runs while I am in the game and within 100 yards of the devilsaur (`ACTIVE_RANGE` in `Sightings.lua`). Other players can still make it walk without me knowing. The `found` lines in the log show how far off an estimate was when I found the devilsaur again; use them to check this.
 

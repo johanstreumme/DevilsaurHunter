@@ -11,10 +11,15 @@ local FULL_SAMPLES = 10
 -- How well a place fits is 0 at best, and lower when it is worse.
 local WORST_FIT = -12
 local PEAK_EDGE = 2
+local OTHER_FIT = 2 -- another place this much worse is still possible
+local OTHER_SPOT = 60 -- yards along the route; closer places count as the same
+local MIN_WATCH = 5 -- seconds before the direction can be known
 local KEEP_FIT = 1.5 -- how much worse the expected place may be
 local SAME_SPOT = 40 -- yards around the expected place
 local IN_VIEW = 2 -- seconds since it was seen
 local AREA_ALPHA = 0.5
+ns.DOT_ALPHA = 0.5 -- of devilsaurs in view
+local OUTLINE_PARTS = 16
 local PULSE_TIME = 1.6 -- seconds
 local PULSE_LOW = 0.45
 
@@ -123,7 +128,8 @@ end
 -- "history" has samples from while it was in view: the clock, the player's
 -- position, and the shortest and longest distance it could be at. "expected"
 -- is where it should be if the last estimate was right, or nil. Returns the
--- most likely place, in yards from the first point, or nil.
+-- most likely place, in yards from the first point, or nil. Also returns
+-- whether the direction is known: no place far along the route fits as well.
 function ns.FindProgress(slot, npcID, history, expected)
 	paths = paths or buildPaths()
 	local key = ns.GetRouteOfSlot(slot)
@@ -154,6 +160,15 @@ function ns.FindProgress(slot, npcID, history, expected)
 		end
 	end
 
+	local known = history[#history].clock - history[1].clock >= MIN_WATCH
+	for i = 1, size do
+		local apart = math.abs(i - best)
+		if math.min(apart, size - apart) * GRID >= OTHER_SPOT and fits[i] >= fits[best] - OTHER_FIT then
+			known = false
+			break
+		end
+	end
+
 	-- Takes the average of the best place and the ones next to it.
 	local sum, total = 0, 0
 	local function add(step, from)
@@ -168,7 +183,7 @@ function ns.FindProgress(slot, npcID, history, expected)
 	end
 	add(1, 0)
 	add(-1, 1)
-	return ((best - 1 + sum / total) * GRID) % path.length
+	return ((best - 1 + sum / total) * GRID) % path.length, known
 end
 
 -- Returns the place where the devilsaur of a record should be now.
@@ -176,6 +191,12 @@ local function getRecordPlace(key, record)
 	local track = ns.GetTrack(record.guid)
 	local walked = track and record.clock and track.clock - record.clock or 0
 	return getPlace(paths[key], record.progress + walked * ns.GetWalkSpeed(key, record.npcID))
+end
+
+-- Returns a place on a route, for ns.GetRecord(slot).hold.
+function ns.GetHoldPlace(slot, progress)
+	local north, west, x, y = getPlace(paths[ns.GetRouteOfSlot(slot)], progress)
+	return { north = north, west = west, x = x, y = y }
 end
 
 -- Returns the place where a tracked devilsaur should be now, or nil.
@@ -215,10 +236,15 @@ local function addEstimate(list, slot)
 			return record.seen
 		end
 		spot.north, spot.west, spot.x, spot.y = record.north, record.west, record.x, record.y
+	elseif inView and record.hold then
+		-- It could walk either way, so the dot stays where it was first seen.
+		local hold = record.hold
+		spot.north, spot.west, spot.x, spot.y = hold.north, hold.west, hold.x, hold.y
 	elseif inView then
 		spot.north, spot.west, spot.x, spot.y = getRecordPlace(key, record)
 	else
-		local walked = (record.seenClock or 0) - (record.clock or 0)
+		-- Records from older versions have no clocks.
+		local walked = record.seenClock and record.clock and record.seenClock - record.clock or 0
 		spot.north, spot.west, spot.x, spot.y = getPlace(paths[key], record.progress + walked * ns.GetWalkSpeed(key, record.npcID))
 	end
 	list[#list + 1] = spot
@@ -270,28 +296,45 @@ end
 
 local DOT_TEXTURE = "Interface\\CharacterFrame\\TempPortraitAlphaMask" -- a white circle
 
--- Creates a colored dot with a ring around it.
-function ns.CreateDot(parent, ringColor)
-	local dot = { ring = parent:CreateTexture(nil, "OVERLAY", nil, 6), fill = parent:CreateTexture(nil, "OVERLAY", nil, 7) }
-	dot.ring:SetTexture(DOT_TEXTURE)
-	dot.ring:SetVertexColor(ringColor[1], ringColor[2], ringColor[3])
+-- Creates a colored dot with a black outline.
+function ns.CreateDot(parent, alpha, outlineAlpha)
+	local dot = { outline = {} }
+	dot.fill = parent:CreateTexture(nil, "OVERLAY", nil, 6)
 	dot.fill:SetTexture(DOT_TEXTURE)
+	-- The outline is made of short lines. A black circle behind the dot would
+	-- shine through when the dot is see-through.
+	for i = 1, OUTLINE_PARTS do
+		dot.outline[i] = parent:CreateLine(nil, "OVERLAY", nil, 7)
+		dot.outline[i]:SetColorTexture(0, 0, 0, outlineAlpha)
+	end
 
-	function dot:Place(key, size, ringWidth, point, x, y)
+	function dot:Place(key, size, lineWidth, point, x, y)
 		local color = ns.routeColors[key]
-		self.fill:SetVertexColor(color[1], color[2], color[3])
+		self.fill:SetVertexColor(color[1], color[2], color[3], alpha)
 		self.fill:SetSize(size, size)
-		self.ring:SetSize(size + 2 * ringWidth, size + 2 * ringWidth)
-		for _, texture in ipairs({ self.ring, self.fill }) do
-			texture:ClearAllPoints()
-			texture:SetPoint("CENTER", parent, point, x, y)
-			texture:Show()
+		self.fill:ClearAllPoints()
+		self.fill:SetPoint("CENTER", parent, point, x, y)
+		self.fill:Show()
+		local radius = (size + lineWidth) / 2
+		local function corner(i)
+			local angle = i / OUTLINE_PARTS * 2 * math.pi
+			return x + radius * math.cos(angle), y + radius * math.sin(angle)
+		end
+		for i, line in ipairs(self.outline) do
+			local fromX, fromY = corner(i - 1)
+			local toX, toY = corner(i)
+			line:SetThickness(lineWidth)
+			line:SetStartPoint(point, parent, fromX, fromY)
+			line:SetEndPoint(point, parent, toX, toY)
+			line:Show()
 		end
 	end
 
 	function dot:Hide()
-		self.ring:Hide()
 		self.fill:Hide()
+		for _, line in ipairs(self.outline) do
+			line:Hide()
+		end
 	end
 	return dot
 end

@@ -130,8 +130,8 @@ end
 function ns.LogFound(track, unseen)
 	local place = ns.GetPlaceOfTrack(track)
 	local north, west = UnitPosition("player")
-	if place and north then
-		local last = track.history[#track.history]
+	local last = track.history[#track.history]
+	if place and north and last then
 		addToLog(string.format("%d;found;%s;%d;%d;%d", GetServerTime(), track.guid:match("[^-]+$"), unseen,
 			track.clock - last.clock, math.sqrt((place.north - north) ^ 2 + (place.west - west) ^ 2)))
 	end

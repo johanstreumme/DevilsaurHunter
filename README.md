@@ -10,7 +10,7 @@ A World of Warcraft Classic Era addon that helps you spot and hunt the devilsaur
 - **World map paths:** the full routes and spawn points on the map of Un'Goro Crater.
 - **Warning:** a text and a sound when a devilsaur comes into view, with what it can do, such as fear. Try it with `/dst test`.
 - **Timers:** when each devilsaur was last seen and killed, in a window you can drag and resize. An arrow points to where it was seen. For King Mosh's path, it also shows when a regular devilsaur was last seen there. Times older than 8 hours are removed.
-- **Position:** a dot with a white ring shows where a devilsaur is on its route while it is in view. When it goes out of sight, a see-through area marks where it was last seen, for 10 minutes. The route of the one you saw last pulsates.
+- **Position:** a see-through dot shows where a devilsaur is on its route while it is in view. It starts moving when the direction is known. When it goes out of sight, a see-through area marks where it was last seen, for 10 minutes. The route of the one you saw last pulsates.
 - **Hover over a route** on the world map to see when a devilsaur was last seen there, which type it was and what it can do.
 - **Options:** open them with `/dst`, or under Options > AddOns.
 - **Only active in Un'Goro Crater:** the addon turns itself off in other zones. You can change this in the options.

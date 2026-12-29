@@ -55,6 +55,7 @@ end
 --   seen, killed: times; seenMaybe, killedMaybe: whether they are uncertain
 --   guid, npcID, name: of the one last seen; killedGUID
 --   progress: its place on the route (see ns.FindProgress)
+--   known: whether its direction is known; hold: its first place until then
 --   clock, seenClock: the clock of its track at that place, and when last seen
 --   x, y (map percent), north, west (yards): where the player was then
 local function getStore()
@@ -83,6 +84,7 @@ local function deleteOldTimes()
 			if record.seen and now - record.seen > MAX_AGE then
 				record.seen, record.seenMaybe, record.guid = nil, nil, nil
 				record.npcID, record.name, record.progress, record.clock, record.seenClock = nil, nil, nil, nil, nil
+				record.known, record.hold = nil, nil
 				record.x, record.y, record.north, record.west = nil, nil, nil, nil
 			end
 			if record.killed and now - record.killed > MAX_AGE then
@@ -292,10 +294,19 @@ local function save(track, killed)
 		if #track.history > 0 then
 			local speed = ns.GetWalkSpeed(ns.GetRouteOfSlot(slot), track.npcID)
 			local expected
-			if before and before.guid == track.guid and before.progress then
+			if before and before.guid == track.guid and before.progress and before.clock then
 				expected = before.progress + speed * (track.history[#track.history].clock - before.clock)
 			end
-			record.progress = ns.FindProgress(slot, track.npcID, track.history, expected)
+			local known
+			record.progress, known = ns.FindProgress(slot, track.npcID, track.history, expected)
+			-- Once the direction is known, it stays known for this devilsaur.
+			local sameOne = before and before.guid == track.guid
+			record.known = known or (sameOne and before.known) or nil
+			if record.known or not record.progress then
+				record.hold = nil
+			elseif not sameOne or not record.hold or now - before.seen > 5 then
+				record.hold = ns.GetHoldPlace(slot, record.progress)
+			end
 			record.clock = track.history[#track.history].clock
 			record.seenClock = track.clock
 		end

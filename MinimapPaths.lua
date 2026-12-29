@@ -5,11 +5,12 @@ local _, ns = ...
 local UPDATE_INTERVAL = 0.04 -- seconds
 local LINE_THICKNESS = 2
 local LINE_ALPHA = 0.8
+local OUTLINE_WIDTH = 1 -- on each side of a line
+local OUTLINE_ALPHA = 0.25
 local MARKER_THICKNESS = 5
 local MARKER_LENGTH = 9
 local DOT_SIZE = 8
 local AREA_RADIUS = 45 -- yards
-local WHITE = { 1, 1, 1 }
 
 -- Yards from the middle of the minimap to its edge, by zoom level (0-5).
 local OUTDOOR_RADIUS = { [0] = 233.33, 200, 166.67, 133.33, 100, 66.67 }
@@ -17,6 +18,7 @@ local INDOOR_RADIUS = { [0] = 150, 120, 90, 60, 40, 25 }
 
 local canvas
 local lines = {}
+local outlines = {} -- one for each line
 local dots = {} -- devilsaurs in view
 local areas = {} -- where they were last seen
 local hoverSpots = {} -- the areas that show a tooltip
@@ -52,19 +54,25 @@ local function drawLine(key, thickness, alpha, x1, y1, x2, y2)
 	if not line then
 		line = canvas:CreateLine(nil, "OVERLAY")
 		lines[used] = line
+		outlines[used] = canvas:CreateLine(nil, "ARTWORK") -- below every line
+		outlines[used]:SetColorTexture(0, 0, 0, OUTLINE_ALPHA)
 	end
 	local color = ns.routeColors[key]
 	line:SetColorTexture(color[1], color[2], color[3], alpha)
-	line:SetThickness(thickness)
-	line:SetStartPoint("CENTER", canvas, x1, y1)
-	line:SetEndPoint("CENTER", canvas, x2, y2)
 	line.key = key
-	line:Show()
+	line:SetThickness(thickness)
+	outlines[used]:SetThickness(thickness + 2 * OUTLINE_WIDTH)
+	for _, part in ipairs({ outlines[used], line }) do
+		part:SetStartPoint("CENTER", canvas, x1, y1)
+		part:SetEndPoint("CENTER", canvas, x2, y2)
+		part:Show()
+	end
 end
 
 local function hideUnusedLines()
 	for i = used + 1, #lines do
 		lines[i]:Hide()
+		outlines[i]:Hide()
 	end
 end
 
@@ -144,7 +152,7 @@ local function drawEstimates(toMinimap, pixels, yards)
 		end
 		if estimate.inView then
 			dotCount = dotCount + 1
-			dots[dotCount] = dots[dotCount] or ns.CreateDot(canvas, WHITE)
+			dots[dotCount] = dots[dotCount] or ns.CreateDot(canvas, ns.DOT_ALPHA, ns.DOT_ALPHA)
 			dots[dotCount]:Place(estimate.key, size, 1.5, "CENTER", x, y)
 		else
 			areaCount = areaCount + 1
@@ -178,7 +186,7 @@ local function updateTooltip()
 		end
 	elseif isOurs or not GameTooltip:IsShown() then
 		GameTooltip:SetOwner(canvas, "ANCHOR_CURSOR")
-		ns.AddTimesToTooltip(spot.slot, ns.routeNames[spot.key], ns.routeColors[spot.key], spot.isHere)
+		ns.AddTimesToTooltip(spot.slot, ns.GetDevilsaurTitle(spot.key), ns.routeColors[spot.key], spot.isHere)
 		GameTooltip:Show()
 	end
 end

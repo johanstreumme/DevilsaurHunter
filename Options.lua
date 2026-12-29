@@ -22,11 +22,11 @@ function ns.SetupOptions()
 		"Draws the routes and spawn points on the map of Un'Goro Crater. The dots are the spawn points.")
 
 	addCheckbox("noEstimates", "Do not estimate position of devilsaurs",
-		"Normally, a dot with a white ring shows where a devilsaur is on its route while it is in view, and a see-through area shows where it was last seen for 10 minutes after that. Tick this to only show the area, at the place where you were standing.")
+		"Normally, a dot shows where a devilsaur is on its route while it is in view (it stays put until the direction is known), and a see-through area shows where it was last seen for 10 minutes after that. Tick this to only show the area, at the place where you were standing.")
 	addCheckbox("learning", "Learn the walking speed (development)",
 		"Adjusts the walking speed when you follow devilsaurs, and logs the sightings so that the routes can be corrected later. When off, the standard speed is used.")
 	addCheckbox("warning", "Warn when a devilsaur is close",
-		"Shows a text on the screen when a devilsaur comes into view, with what it can do, such as fear. Works best with enemy nameplates on.")
+		"Shows a text on the screen when a devilsaur comes into view, with what it can do, such as fear. If the game is in the background, its icon in the Dock or taskbar also asks for attention. Works best with enemy nameplates on.")
 	addCheckbox("warningSound", "Play a sound with the warning",
 		"King Mosh has a sound of his own.")
 	addCheckbox("timers", "Show the timer window",
