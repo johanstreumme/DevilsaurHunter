@@ -1,8 +1,8 @@
 -- Routes and spawn points of the devilsaurs in Un'Goro Crater.
 --
 -- Data from the CMaNGOS Classic database, GPL v3:
--- https://github.com/cmangos/classic-db (commit c68b2b7, tables creature and
--- creature_movement). Changed: converted from world to map coordinates and
+-- https://github.com/cmangos/classic-db (commit c68b2b7, tables creature,
+-- creature_movement and creature_template). Changed: converted from world to map coordinates and
 -- rounded, 2026-12-29.
 --
 -- Not verified in Classic Era yet. Keep all CMaNGOS data in this file, so it
@@ -139,3 +139,6 @@ ns.routes = {
 		},
 	},
 }
+
+-- Walking speed in yards per second, by NPC ID. They do not stop on the way.
+ns.walkSpeeds = { [6498] = 6, [6499] = 6, [6500] = 6, [6584] = 4 }

@@ -1,0 +1,327 @@
+-- Works out where a devilsaur is on its route while it is in view, and where it
+-- was when it went out of sight. Also makes the route of the one last seen pulsate.
+local _, ns = ...
+
+local MAX_ESTIMATE_AGE = 10 * 60 -- seconds; a lap takes 4-8 minutes, so errors grow fast
+local GRID = 10 -- yards between the places that are tried on a route
+local ROUTE_ERROR = 10 -- yards that the route or the range can be off
+local SPEED_ERROR = 0.05 -- share of the walked distance that can be off
+local FULL_SAMPLES = 10
+
+-- How well a place fits is 0 at best, and lower when it is worse.
+local WORST_FIT = -12
+local PEAK_EDGE = 2
+local KEEP_FIT = 1.5 -- how much worse the expected place may be
+local SAME_SPOT = 40 -- yards around the expected place
+local IN_VIEW = 2 -- seconds since it was seen
+local AREA_ALPHA = 0.5
+local PULSE_TIME = 1.6 -- seconds
+local PULSE_LOW = 0.45
+
+local enabled = false
+local paths -- built the first time they are needed
+
+-- Returns the place on a route that is "progress" yards from its first point.
+local function getPlace(path, progress)
+	progress = progress % path.length
+	local low, high = 1, #path
+	while high - low > 1 do
+		local middle = math.floor((low + high) / 2)
+		if path[middle].start <= progress then
+			low = middle
+		else
+			high = middle
+		end
+	end
+	local from, to = path[low], path[high]
+	local length = to.start - from.start
+	local t = length > 0 and (progress - from.start) / length or 0
+	return from.north + t * (to.north - from.north), from.west + t * (to.west - from.west),
+		from.x + t * (to.x - from.x), from.y + t * (to.y - from.y)
+end
+
+local function buildPaths()
+	local result = {}
+	for key, route in pairs(ns.routes) do
+		local corners, total = {}, 0
+		for i = 1, #route.points, 2 do
+			local x, y = route.points[i], route.points[i + 1]
+			local _, position = C_Map.GetWorldPosFromMapPos(ns.UNGORO_MAP_ID, CreateVector2D(x / 100, y / 100))
+			if not position then
+				return nil
+			end
+			local north, west = position:GetXY()
+			corners[#corners + 1] = { x = x, y = y, north = north, west = west }
+		end
+		corners[#corners + 1] = corners[1] -- the route is a loop
+		for i, corner in ipairs(corners) do
+			local before = corners[i - 1]
+			if before then
+				total = total + math.sqrt((corner.north - before.north) ^ 2 + (corner.west - before.west) ^ 2)
+			end
+			-- "start" is the distance from the first point, in yards.
+			corners[i] = { x = corner.x, y = corner.y, north = corner.north, west = corner.west, start = total }
+		end
+		corners.length = total
+		corners.grid = {}
+		for progress = 0, total - GRID / 2, GRID do
+			local north, west = getPlace(corners, progress)
+			table.insert(corners.grid, { north = north, west = west })
+		end
+		result[key] = corners
+	end
+	return result
+end
+
+function ns.GetRouteOfSlot(slot)
+	return slot == ns.MOSH_REGULAR_SLOT and "kingMosh" or slot
+end
+
+-- Tries every place on the route: had the devilsaur been there at the time of
+-- the last sample, would it have been at the right distance in each sample?
+-- Returns how well each place fits, and the number of the best one.
+local function getFits(path, history, speed, speedError)
+	local now = history[#history].clock
+	local grid = path.grid
+	local size = #grid
+	-- Samples in a row are much alike, so many of them do not count in full.
+	local weight = math.min(1, FULL_SAMPLES / #history) / 2
+	local fits = {}
+	local best = 1
+	for i = 1, size do
+		local sum = 0
+		for _, sample in ipairs(history) do
+			local walked = speed * (now - sample.clock)
+			local place = grid[(i - 1 - math.floor(walked / GRID + 0.5)) % size + 1]
+			local distance = math.sqrt((place.north - sample.north) ^ 2 + (place.west - sample.west) ^ 2)
+			local off = math.max(sample.shortest - distance, distance - sample.longest, 0)
+			-- The speed is not exact, so old samples count less.
+			sum = sum + (off / (ROUTE_ERROR + speedError * walked)) ^ 2
+		end
+		fits[i] = -sum * weight
+		if fits[i] > fits[best] then
+			best = i
+		end
+	end
+	return fits, best
+end
+
+-- Returns how well a speed explains the samples, for Learning.lua.
+function ns.GetBestFit(key, history, speed)
+	paths = paths or buildPaths()
+	if not paths then
+		return -math.huge
+	end
+	local fits, best = getFits(paths[key], history, speed, 0)
+	return fits[best]
+end
+
+-- Finds how far along the route a devilsaur is, and in which direction it
+-- walks. The points of a route are in walking order, so a place on it also has
+-- a direction; most routes go back the same way, with other points.
+--
+-- "history" has samples from while it was in view: the clock, the player's
+-- position, and the shortest and longest distance it could be at. "expected"
+-- is where it should be if the last estimate was right, or nil. Returns the
+-- most likely place, in yards from the first point, or nil.
+function ns.FindProgress(slot, npcID, history, expected)
+	paths = paths or buildPaths()
+	local key = ns.GetRouteOfSlot(slot)
+	local path = paths and key ~= "kingMosh" and paths[key]
+	if not path or #history == 0 then
+		return nil
+	end
+	local fits, best = getFits(path, history, ns.GetWalkSpeed(key, npcID), SPEED_ERROR)
+	local size = #fits
+	if fits[best] < WORST_FIT then
+		return nil -- it is not on this route, or not walking
+	end
+
+	-- Two directions often fit about as well. Then the place that was expected
+	-- is kept, so that the dot does not jump back and forth.
+	if expected then
+		local reach = math.floor(SAME_SPOT / GRID)
+		local middle = math.floor(expected / GRID + 0.5)
+		local near
+		for offset = -reach, reach do
+			local i = (middle + offset) % size + 1
+			if not near or fits[i] > fits[near] then
+				near = i
+			end
+		end
+		if fits[near] >= fits[best] - KEEP_FIT then
+			best = near
+		end
+	end
+
+	-- Takes the average of the best place and the ones next to it.
+	local sum, total = 0, 0
+	local function add(step, from)
+		for offset = from, size / 2 - 1 do
+			local fit = fits[(best - 1 + step * offset) % size + 1]
+			if fit < fits[best] - PEAK_EDGE then
+				return
+			end
+			local share = math.exp(fit - fits[best])
+			sum, total = sum + share * step * offset, total + share
+		end
+	end
+	add(1, 0)
+	add(-1, 1)
+	return ((best - 1 + sum / total) * GRID) % path.length
+end
+
+-- Returns the place where the devilsaur of a record should be now.
+local function getRecordPlace(key, record)
+	local track = ns.GetTrack(record.guid)
+	local walked = track and record.clock and track.clock - record.clock or 0
+	return getPlace(paths[key], record.progress + walked * ns.GetWalkSpeed(key, record.npcID))
+end
+
+-- Returns the place where a tracked devilsaur should be now, or nil.
+function ns.GetPlaceOfTrack(track)
+	paths = paths or buildPaths()
+	if not paths then
+		return nil
+	end
+	for key in pairs(ns.routes) do
+		local record = ns.GetRecord(key)
+		if record and record.guid == track.guid and record.progress then
+			local north, west = getRecordPlace(key, record)
+			return { north = north, west = west }
+		end
+	end
+end
+
+-- Adds the place of a devilsaur to the list: where it is while it is in view,
+-- and where it was last seen after that. Returns when it was last seen, or nil
+-- if that is too long ago or it was killed. King Mosh moves erratically, so
+-- his place on the route is never estimated.
+local function addEstimate(list, slot)
+	local record = ns.GetRecord(slot)
+	if not record or not record.seen then
+		return nil
+	end
+	local age = GetServerTime() - record.seen
+	if age > MAX_ESTIMATE_AGE or (record.killed and record.killed >= record.seen) then
+		return nil
+	end
+	local key = ns.GetRouteOfSlot(slot)
+	local inView = age <= IN_VIEW
+	local spot = { key = key, slot = slot, inView = inView }
+	if key == "kingMosh" or not record.progress or ns.db.settings.noEstimates then
+		-- The only thing known for sure is where the player was.
+		if inView or not record.north then
+			return record.seen
+		end
+		spot.north, spot.west, spot.x, spot.y = record.north, record.west, record.x, record.y
+	elseif inView then
+		spot.north, spot.west, spot.x, spot.y = getRecordPlace(key, record)
+	else
+		local walked = (record.seenClock or 0) - (record.clock or 0)
+		spot.north, spot.west, spot.x, spot.y = getPlace(paths[key], record.progress + walked * ns.GetWalkSpeed(key, record.npcID))
+	end
+	list[#list + 1] = spot
+	return record.seen
+end
+
+-- Returns a list of places with key (of the route), slot, inView, x, y, north and
+-- west, never more than one for each route. Also returns the key of the route
+-- whose devilsaur was seen last: that is the one the player is tracking.
+function ns.GetEstimates()
+	local list = {}
+	if not enabled then
+		return list
+	end
+	paths = paths or buildPaths()
+	if not paths then
+		return list
+	end
+
+	local tracked, trackedSeen
+	local function add(key, slot)
+		local seen = addEstimate(list, slot)
+		if seen and (not trackedSeen or seen > trackedSeen) then
+			tracked, trackedSeen = key, seen
+		end
+	end
+
+	for _, key in ipairs(ns.routeOrder) do
+		if key ~= "kingMosh" then
+			add(key, key)
+		end
+	end
+	-- King Mosh and the regular devilsaur on his path are never both there, so
+	-- only the last one counts. An uncertain one is on another route already.
+	local mosh, regular = ns.GetRecord("kingMosh"), ns.GetRecord(ns.MOSH_REGULAR_SLOT)
+	local slot = "kingMosh"
+	if regular and regular.seen and not regular.seenMaybe and regular.seen > (mosh and mosh.seen or 0) then
+		slot = ns.MOSH_REGULAR_SLOT
+	end
+	add("kingMosh", slot)
+	return list, tracked
+end
+
+-- Returns the opacity of a pulsating route right now.
+function ns.GetPulse()
+	local wave = (1 + math.cos(GetTime() / PULSE_TIME * 2 * math.pi)) / 2
+	return PULSE_LOW + (1 - PULSE_LOW) * wave
+end
+
+local DOT_TEXTURE = "Interface\\CharacterFrame\\TempPortraitAlphaMask" -- a white circle
+
+-- Creates a colored dot with a ring around it.
+function ns.CreateDot(parent, ringColor)
+	local dot = { ring = parent:CreateTexture(nil, "OVERLAY", nil, 6), fill = parent:CreateTexture(nil, "OVERLAY", nil, 7) }
+	dot.ring:SetTexture(DOT_TEXTURE)
+	dot.ring:SetVertexColor(ringColor[1], ringColor[2], ringColor[3])
+	dot.fill:SetTexture(DOT_TEXTURE)
+
+	function dot:Place(key, size, ringWidth, point, x, y)
+		local color = ns.routeColors[key]
+		self.fill:SetVertexColor(color[1], color[2], color[3])
+		self.fill:SetSize(size, size)
+		self.ring:SetSize(size + 2 * ringWidth, size + 2 * ringWidth)
+		for _, texture in ipairs({ self.ring, self.fill }) do
+			texture:ClearAllPoints()
+			texture:SetPoint("CENTER", parent, point, x, y)
+			texture:Show()
+		end
+	end
+
+	function dot:Hide()
+		self.ring:Hide()
+		self.fill:Hide()
+	end
+	return dot
+end
+
+-- Creates a see-through area.
+function ns.CreateArea(parent)
+	local area = parent:CreateTexture(nil, "OVERLAY", nil, 5)
+	area:SetTexture(DOT_TEXTURE)
+
+	function area:Place(key, size, point, x, y)
+		local color = ns.routeColors[key]
+		self:SetVertexColor(color[1], color[2], color[3], AREA_ALPHA)
+		self:SetSize(size, size)
+		self:ClearAllPoints()
+		self:SetPoint("CENTER", parent, point, x, y)
+		self:Show()
+	end
+	return area
+end
+
+ns.RegisterModule({
+	name = "estimates", -- no setting of its own: the pulsating route always works
+	Enable = function()
+		enabled = true
+	end,
+	Disable = function()
+		enabled = false
+	end,
+	GetStatus = function()
+		local list, tracked = ns.GetEstimates()
+		return string.format("%d positions, tracking %s", #list, tracked or "nothing")
+	end,
+})

@@ -8,27 +8,37 @@ local function isActive()
 		or C_Map.GetBestMapForUnit("player") == ns.UNGORO_MAP_ID
 end
 
+-- An error in one module is reported, but does not stop the others.
+local function run(func)
+	xpcall(func, geterrorhandler())
+end
+
 function ns.RefreshModules()
 	local active = isActive()
 	for _, module in ipairs(ns.modules) do
-		local shouldRun = active and ns.db.settings[module.settingKey]
+		local shouldRun = active and (not module.settingKey or ns.db.settings[module.settingKey])
 		if shouldRun and not module.running then
 			module.running = true
-			module.Enable()
+			run(module.Enable)
 		elseif not shouldRun and module.running then
 			module.running = false
-			module.Disable()
+			run(module.Disable)
 		end
 	end
 end
 
 -- Printed by "/dst status", to find out why something does not show.
 function ns.PrintStatus()
-	print("Devilsaur Tracker: map", tostring(C_Map.GetBestMapForUnit("player")), "- active:", tostring(isActive()))
+	print("Devilsaur Hunter: map", tostring(C_Map.GetBestMapForUnit("player")), "- active:", tostring(isActive()))
 	print("  Position:", tostringall(UnitPosition("player")))
+	if UnitExists("target") then
+		local shortest, longest = ns.GetRange("target")
+		print(string.format("  Target: between %d and %s yards away", shortest, longest or "?"))
+	end
+	print("  Speed: " .. ns.GetLearningStatus())
 	for _, module in ipairs(ns.modules) do
-		print(string.format("  %s: setting %s, running %s, %s", module.settingKey,
-			tostring(ns.db.settings[module.settingKey]), tostring(module.running or false), module.GetStatus()))
+		print(string.format("  %s: %s, %s", module.settingKey or module.name,
+			module.running and "running" or "off", module.GetStatus()))
 	end
 end
 

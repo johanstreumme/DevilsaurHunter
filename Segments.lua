@@ -41,9 +41,15 @@ for key, route in pairs(ns.routes) do
 	addRoute(key, route.points)
 end
 
--- Adds the world position (north and west, in yards) to every corner. Returns
--- the continent, or nil if the game has no map data yet.
-function ns.AddWorldPositions()
+local routeContinent
+
+-- Returns the continent that the routes are on, or nil if the game has no map
+-- data yet. Once it returns a continent, every corner also has a world position
+-- (north and west, in yards).
+function ns.GetRouteContinent()
+	if routeContinent then
+		return routeContinent
+	end
 	local continent
 	for _, segment in ipairs(ns.segments) do
 		for _, corner in ipairs({ segment.from, segment.to }) do
@@ -55,5 +61,6 @@ function ns.AddWorldPositions()
 			corner.north, corner.west = position:GetXY()
 		end
 	end
+	routeContinent = continent
 	return continent
 end

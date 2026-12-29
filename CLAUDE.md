@@ -1,10 +1,10 @@
-# Devilsaur Tracker
+# Devilsaur Hunter
 
 A World of Warcraft Classic Era addon that makes it easy to spot and hunt the devilsaurs roaming Un'Goro Crater.
 
 ## Status
 
-Features 1 to 4 are built, and the routes show in game. The accuracy of the routes is not verified yet. The rest are not built.
+All features are built. Features 1 to 4 show in game, but the accuracy of the routes is not verified yet. Features 5 to 8 are not tested in game yet: two devilsaurs were spotted without any reaction, and the cause is not confirmed (perhaps nameplates).
 
 ## Features (v1), in build order
 
@@ -12,17 +12,22 @@ Features 1 to 4 are built, and the routes show in game. The accuracy of the rout
 2. **Options window**, opened from the game's Options > AddOns or with `/dst`. It gets a setting for each feature below as that feature is built.
 3. **Paths on the minimap**, with a setting (default on). King Mosh's route is red. All 7 must be visible the whole time in the zone, so a route that is out of range gets a marker on the minimap's edge that points to its closest part.
 4. **Paths and spawn points on the world map** of Un'Goro, for the 6 devilsaurs and King Mosh, with a setting (default on).
-5. **Sightings and warning.** The player gets a warning when a devilsaur is close.
-6. **Last seen timer** for each devilsaur.
+5. **Sightings and warning.** When a devilsaur comes into view, the player gets a text and a sound, with the abilities of that devilsaur (such as fear). Each one warns once, then stays quiet until it has been out of sight for 5 minutes. King Mosh has his own color and sound. `/dst test` shows the warning.
+6. **Last seen timer** for each devilsaur, in a window that can be dragged and resized, with a cog that opens the settings. It says "seen 4m ago at 34.5, 28.1", with an arrow that points there as I move and turn. The place is where I stood, not where the devilsaur was.
 7. **Last killed timer** for each devilsaur, only shown if a kill has been recorded.
+8. **Position.** While a devilsaur is in view, a dot with a white ring shows where it is on its route. When it goes out of sight, the dot becomes a slightly larger area with 50% opacity. It only says "Last seen here" in a tooltip, on both maps. The area does not move, and disappears after 10 minutes or when a kill is recorded. There is never more than one dot or area on a route. The route of the devilsaur seen last pulsates, so I can see which one I am tracking. King Mosh moves erratically, so he gets no dot, only the area, at the place where I stood. The setting "Do not estimate position of devilsaurs" (default off) does the same for the others.
 
-Both timers expire after 8 hours: stop showing them, and delete the saved time. This goes for King Mosh too, unless I say otherwise.
+Hovering over a route on the world map shows its times, and the type and abilities of the devilsaur last seen there.
+
+Both timers expire after 8 hours: stop showing them, and delete the saved time. This goes for King Mosh too.
+
+For King Mosh's path, also show when a *regular* devilsaur was last seen there instead of him. That matters more than his kill time.
 
 King Mosh, the rare elite devilsaur, is included in every feature. He is very dangerous and rarely killed, so sightings and the warning matter more for him than the kill timer. Make him easy to tell apart from the other 6.
 
 ### Open questions (ask me, do not guess)
 
-- What the warning looks and sounds like, and where the timers are shown.
+- None right now.
 
 ### Not in v1
 
@@ -31,16 +36,24 @@ King Mosh, the rare elite devilsaur, is included in every feature. He is very da
 
 ## Folder layout
 
-The repo's top folder is the addon. Link the game's `AddOns/DevilsaurTracker` to it.
+The repo's top folder is the addon. Link the game's `AddOns/DevilsaurHunter` to it.
 
-- `DevilsaurTracker.toc`: addon info and load order. Add every new Lua file here.
-- `Core.lua`: startup and saved variables (`DevilsaurTrackerDB`), route colors and the module list
+- `DevilsaurHunter.toc`: addon info and load order. Add every new Lua file here.
+- `Core.lua`: startup and saved variables (`DevilsaurHunterDB`), route colors and the module list
+- `Abilities.lua`: what each type of devilsaur can do
 - `Segments.lua`: turns the routes into lines, shared by both maps
 - `Zone.lua`: turns modules on and off, depending on the zone and the settings, and prints `/dst status`
 - `Options.lua`: the options page and `/dst`
+- `Ranges.lua`: roughly how far away a unit is, with item range checks (item IDs from LibRangeCheck-3.0, MIT license)
+- `Learning.lua`: learns the walking speed and logs samples, for development
+- `Sightings.lua`: detects devilsaurs, matches them to a route and saves the times
+- `Estimates.lua`: estimated positions and the pulsating route
+- `Warning.lua`: the warning
+- `Timers.lua`: the timer window
 - `MinimapPaths.lua`: the routes on the minimap
 - `WorldMapPaths.lua`: the routes and spawn points on the world map
 - `Routes.lua`: route and spawn point of each devilsaur, in `ns.routes`
+- `Media/`: the logo for the CurseForge page, not packaged. Based on an icon by Lorc (CC BY 3.0), so keep the credit in the README and on CurseForge. The addon list uses a game icon.
 - `.pkgmeta`, `.github/workflows/release.yml`: packaging and release. List files that players don't need under `ignore` in `.pkgmeta`.
 
 Give each feature its own file, and register it with `ns.RegisterModule`. Add its setting to `ns.defaults` in `Core.lua` and to `Options.lua`. Files share the private table `ns` (`local addonName, ns = ...`).
@@ -65,7 +78,7 @@ Give each feature its own file, and register it with `ns.RegisterModule`. Add it
 
 Ways to detect a devilsaur:
 
-- `NAME_PLATE_UNIT_ADDED`: the main one. Enemy nameplates must be on. The range is the CVar `nameplateMaxDistance`, 20 to 41 yards in the game's options.
+- `NAME_PLATE_UNIT_ADDED`: the main one. Enemy nameplates must be on; `/dst nameplates` turns them on at 41 yards. The range is the CVar `nameplateMaxDistance`, 20 to 41 yards in the game's options.
 - `UPDATE_MOUSEOVER_UNIT` and `PLAYER_TARGET_CHANGED`
 - `COMBAT_LOG_EVENT_UNFILTERED`: also catches other players' fights nearby. `UNIT_DIED` gives kills.
 
@@ -73,10 +86,20 @@ Ways to detect a devilsaur:
 
 Things to handle:
 
-- A GUID does not say which of the 6 a devilsaur is. Match it by the closest path. Do not rely on the NPC ID for this, because the sources disagree on which type walks which path. Paths overlap, so handle uncertain matches. King Mosh has his own NPC ID, so he is always certain.
+- A GUID does not say which of the 6 a devilsaur is. Match it by the closest path. Do not rely on the NPC ID for this, because the sources disagree on which type walks which path. Paths overlap, so handle uncertain matches. King Mosh has his own NPC ID, so he is always certain. More than half of his route runs close to `west` or `southWest`, so a regular devilsaur there is saved for both and marked with "?".
 - Realms can have layers, each with its own devilsaurs. A timer from one layer is wrong on another. `zoneUID` in the GUID should tell layers apart; test this in game.
 - Save timers per realm, and use `GetServerTime()` so they survive a `/reload` or logout.
 - Kills out of combat log range are missed. Do not show "alive" as a fact.
+
+To find the place and direction, `Estimates.lua` tries every place on the route against samples of my position and the range to the devilsaur. Range alone cannot give the direction while I stand still on a straight stretch, so then the dot can go the wrong way. A fight pauses the walk. The samples are saved for 10 minutes (`ns.db.tracks`), so they survive a `/reload`.
+
+Devilsaurs seem to stay put when no player is near: I saw it in game, and community-made WoW servers work that way, with a distance of about 100 yards. So the clock that is used to compare samples only runs while I am in the game and within 100 yards of the devilsaur (`ACTIVE_RANGE` in `Sightings.lua`). Other players can still make it walk without me knowing. The `found` lines in the log show how far off an estimate was when I found the devilsaur again; use them to check this.
+
+Estimates start from the walking speeds in `Routes.lua` (6 yards a second), which seemed a bit too fast in game. While in development, `Learning.lua` adjusts the speed for each route from what I see (setting "Learn the walking speed", default on). A lap takes about 2 to 8 minutes, so the error grows quickly if the speed or the route is a little off. `/dst status` shows the learned speeds.
+
+The same setting logs every sample to `DevilsaurHunterDB.log` (saved in `WTF/Account/<account>/SavedVariables/DevilsaurHunter.lua`). Use it to check and correct the routes.
+
+Before a release: put the learned speeds in the addon, and turn off or remove the learning and the log.
 
 ## Game data
 
@@ -90,6 +113,8 @@ Things to handle:
 | 6584 | King Mosh (rare elite) | 60 | 1 |
 
 The table comes from the CMaNGOS Classic database, a community rebuild of the 1.12 game, not from Blizzard. It lists respawn times of 10 to 15 minutes, and 48 to 72 hours for King Mosh. Treat all of this as unconfirmed for Classic Era until tested in game.
+
+Abilities: the Tyrant and King Mosh cast Terrifying Roar (fear), and the regular Devilsaur casts Mighty Blow (knockback). For the Ironhide, "high armor" and "can stun" come from guides; the CMaNGOS database lists no ability for it. Confirm in game.
 
 ### Path data
 
@@ -124,10 +149,12 @@ The addon is under the GPL v3, because `Routes.lua` contains CMaNGOS data. I wan
 
 Same setup as the ExpandedTradeSkills addon in the folder next to this one.
 
-Before the first release, the project needs:
+The addon was called "Devilsaur Tracker" at first. The CurseForge project ID is 1917027 and is set in the `.toc`.
 
-- a GitHub repo, with a CurseForge API key saved as the secret `CF_API_KEY`
-- a CurseForge project, with its ID in the `.toc` as `## X-Curse-Project-ID: <id>`. Without the ID, the release only goes to GitHub.
+Before the first release:
+
+- Save a CurseForge API key in the GitHub repo as the secret `CF_API_KEY`.
+- Turn off or remove the learning and the log (see "Game data").
 
 For each release:
 

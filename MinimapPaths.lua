@@ -7,14 +7,19 @@ local LINE_THICKNESS = 2
 local LINE_ALPHA = 0.8
 local MARKER_THICKNESS = 5
 local MARKER_LENGTH = 9
+local DOT_SIZE = 8
+local AREA_RADIUS = 45 -- yards
+local WHITE = { 1, 1, 1 }
 
 -- Yards from the middle of the minimap to its edge, by zoom level (0-5).
 local OUTDOOR_RADIUS = { [0] = 233.33, 200, 166.67, 133.33, 100, 66.67 }
 local INDOOR_RADIUS = { [0] = 150, 120, 90, 60, 40, 25 }
 
 local canvas
-local continent -- set when the world positions are known
 local lines = {}
+local dots = {} -- devilsaurs in view
+local areas = {} -- where they were last seen
+local hoverSpots = {} -- the areas that show a tooltip
 local used = 0
 local elapsedTime = 0
 local last = {}
@@ -53,6 +58,7 @@ local function drawLine(key, thickness, alpha, x1, y1, x2, y2)
 	line:SetThickness(thickness)
 	line:SetStartPoint("CENTER", canvas, x1, y1)
 	line:SetEndPoint("CENTER", canvas, x2, y2)
+	line.key = key
 	line:Show()
 end
 
@@ -62,18 +68,21 @@ local function hideUnusedLines()
 	end
 end
 
-local function draw(north, west, facing, yards, pixels)
+-- Returns a function that turns a world position into minimap pixels.
+local function getConverter(north, west, facing, yards, pixels)
 	local scale = pixels / yards
 	local cos, sin = math.cos(facing), math.sin(facing)
+	return function(place)
+		local x = (west - place.west) * scale
+		local y = (place.north - north) * scale
+		return x * cos + y * sin, y * cos - x * sin
+	end
+end
+
+local function draw(toMinimap, pixels)
 	local radius = pixels - LINE_THICKNESS
 	local inRange, closest = {}, {}
 	used = 0
-
-	local function toMinimap(corner)
-		local x = (west - corner.west) * scale
-		local y = (corner.north - north) * scale
-		return x * cos + y * sin, y * cos - x * sin
-	end
 
 	for _, segment in ipairs(ns.segments) do
 		local key = segment.key
@@ -100,12 +109,88 @@ local function draw(north, west, facing, yards, pixels)
 	hideUnusedLines()
 end
 
+local function hideDots(firstDot, firstArea)
+	for i = firstDot, #dots do
+		dots[i]:Hide()
+	end
+	for i = firstArea, #areas do
+		areas[i]:Hide()
+	end
+end
+
+-- Runs on every update, because the estimates move and the routes pulsate
+-- even when the player stands still.
+local function drawEstimates(toMinimap, pixels, yards)
+	local estimates, tracked = ns.GetEstimates()
+	local pulse = ns.GetPulse()
+	for i = 1, used do
+		lines[i]:SetAlpha(lines[i].key == tracked and pulse or 1)
+	end
+
+	local areaSize = 2 * AREA_RADIUS * pixels / yards
+	local dotCount, areaCount = 0, 0
+	wipe(hoverSpots)
+	for _, estimate in ipairs(estimates) do
+		local x, y = toMinimap(estimate)
+		local distance = math.sqrt(x * x + y * y)
+		local size = DOT_SIZE
+		local fits = distance <= pixels - areaSize / 2
+		if not estimate.inView and fits then
+			size = areaSize
+		end
+		local radius = pixels - DOT_SIZE / 2
+		if distance > radius then -- out of range, so keep it on the edge
+			x, y = x / distance * radius, y / distance * radius
+		end
+		if estimate.inView then
+			dotCount = dotCount + 1
+			dots[dotCount] = dots[dotCount] or ns.CreateDot(canvas, WHITE)
+			dots[dotCount]:Place(estimate.key, size, 1.5, "CENTER", x, y)
+		else
+			areaCount = areaCount + 1
+			areas[areaCount] = areas[areaCount] or ns.CreateArea(canvas)
+			areas[areaCount]:Place(estimate.key, size, "CENTER", x, y)
+			hoverSpots[areaCount] = { slot = estimate.slot, key = estimate.key, x = x, y = y, radius = size / 2, isHere = fits }
+		end
+	end
+	hideDots(dotCount + 1, areaCount + 1)
+end
+
+-- Shows a tooltip while the mouse is on an area.
+local function updateTooltip()
+	local isOurs = GameTooltip:IsOwned(canvas)
+	local spot
+	if Minimap:IsMouseOver() then
+		local cursorX, cursorY = GetCursorPosition()
+		local scale = canvas:GetEffectiveScale()
+		local centerX, centerY = canvas:GetCenter()
+		for _, candidate in ipairs(hoverSpots) do
+			local dx = cursorX / scale - centerX - candidate.x
+			local dy = cursorY / scale - centerY - candidate.y
+			if dx * dx + dy * dy <= candidate.radius * candidate.radius then
+				spot = candidate
+			end
+		end
+	end
+	if not spot then
+		if isOurs then
+			GameTooltip:Hide()
+		end
+	elseif isOurs or not GameTooltip:IsShown() then
+		GameTooltip:SetOwner(canvas, "ANCHOR_CURSOR")
+		ns.AddTimesToTooltip(spot.slot, ns.routeNames[spot.key], ns.routeColors[spot.key], spot.isHere)
+		GameTooltip:Show()
+	end
+end
+
 local function update()
-	continent = continent or ns.AddWorldPositions()
+	local continent = ns.GetRouteContinent()
 	local north, west, _, playerContinent = UnitPosition("player")
 	if not continent or not north or playerContinent ~= continent then
 		used = 0
 		hideUnusedLines()
+		hideDots(1, 1)
+		wipe(hoverSpots)
 		last.north = nil
 		return
 	end
@@ -117,12 +202,14 @@ local function update()
 	local yards = (IsIndoors() and INDOOR_RADIUS or OUTDOOR_RADIUS)[Minimap:GetZoom()] or OUTDOOR_RADIUS[0]
 	local pixels = Minimap:GetWidth() / 2
 
-	if north == last.north and west == last.west and facing == last.facing
-		and yards == last.yards and pixels == last.pixels then
-		return
+	local toMinimap = getConverter(north, west, facing, yards, pixels)
+
+	if north ~= last.north or west ~= last.west or facing ~= last.facing
+		or yards ~= last.yards or pixels ~= last.pixels then
+		last.north, last.west, last.facing, last.yards, last.pixels = north, west, facing, yards, pixels
+		draw(toMinimap, pixels)
 	end
-	last.north, last.west, last.facing, last.yards, last.pixels = north, west, facing, yards, pixels
-	draw(north, west, facing, yards, pixels)
+	drawEstimates(toMinimap, pixels, yards)
 end
 
 local function createCanvas()
@@ -133,6 +220,12 @@ local function createCanvas()
 		if elapsedTime >= UPDATE_INTERVAL then
 			elapsedTime = 0
 			update()
+			updateTooltip()
+		end
+	end)
+	canvas:SetScript("OnHide", function()
+		if GameTooltip:IsOwned(canvas) then
+			GameTooltip:Hide()
 		end
 	end)
 end
@@ -149,6 +242,6 @@ ns.RegisterModule({
 		canvas:Hide() -- also stops OnUpdate
 	end,
 	GetStatus = function()
-		return string.format("%d lines drawn, map data %s", used, continent and "ready" or "missing")
+		return string.format("%d lines drawn, map data %s", used, ns.GetRouteContinent() and "ready" or "missing")
 	end,
 })

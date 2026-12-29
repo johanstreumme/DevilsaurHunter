@@ -3,20 +3,137 @@ local _, ns = ...
 
 local LINE_THICKNESS = 2.5
 local LINE_ALPHA = 0.85
-local DOT_SIZE = 12
-local DOT_TEXTURE = "Interface\\CharacterFrame\\TempPortraitAlphaMask" -- a white circle
+local HOVER_DISTANCE = 6 -- how close the mouse must be to a line
+local HOVER_INTERVAL = 0.1 -- seconds
+local DOT_SIZE = 9
+local ESTIMATE_SIZE = 12
+local AREA_SIZE = 26
+local PULSE_INTERVAL = 0.05 -- seconds
 
 local canvas
 local lines = {}
-local dots = {}
+local dots = {} -- spawn points
+local estimateDots = {} -- devilsaurs in view
+local areas = {} -- where they were last seen
 local enabled = false
 
-local function createDot(size, color, layer)
-	local dot = canvas:CreateTexture(nil, layer)
-	dot:SetTexture(DOT_TEXTURE)
-	dot:SetVertexColor(color[1], color[2], color[3])
-	dot.size = size
-	return dot
+-- "isHere" is true when the mouse is on the place where it was last seen.
+function ns.AddTimesToTooltip(slot, title, color, isHere)
+	GameTooltip:AddLine(title, color[1], color[2], color[3])
+	if isHere then
+		GameTooltip:AddLine("Last seen here", 1, 0.82, 0)
+	end
+	GameTooltip:AddLine(ns.GetTimesText(slot), 1, 1, 1)
+	local npcID, name = ns.GetLastType(slot)
+	if npcID then
+		local kind = ns.abilities[npcID]
+		GameTooltip:AddLine("Last one: " .. (name or kind.name), 1, 0.82, 0)
+		if kind.fear then
+			GameTooltip:AddLine(kind.text, 1, 0.3, 0.3)
+		else
+			GameTooltip:AddLine(kind.text, 1, 1, 1)
+		end
+	end
+end
+
+-- Returns the routes under the mouse as key -> true, how many there are, and
+-- the slots that were last seen under the mouse as slot -> true.
+local function getHoveredRoutes()
+	local cursorX, cursorY = GetCursorPosition()
+	local effectiveScale = canvas:GetEffectiveScale()
+	local left, top = canvas:GetLeft(), canvas:GetTop()
+	if not left or not WorldMapFrame:GetCanvasContainer():IsMouseOver() then
+		return {}, 0, {}
+	end
+	local x, y = cursorX / effectiveScale - left, top - cursorY / effectiveScale
+	local width, height = canvas:GetSize()
+	local reach = HOVER_DISTANCE / WorldMapFrame:GetCanvasScale()
+
+	local hovered, count = {}, 0
+	for _, segment in ipairs(ns.segments) do
+		if not hovered[segment.key] then
+			local fromX, fromY = segment.from.x / 100 * width, segment.from.y / 100 * height
+			local dx, dy = segment.to.x / 100 * width - fromX, segment.to.y / 100 * height - fromY
+			local t = ((x - fromX) * dx + (y - fromY) * dy) / (dx * dx + dy * dy)
+			t = math.max(0, math.min(1, t))
+			local offX, offY = fromX + t * dx - x, fromY + t * dy - y
+			if offX * offX + offY * offY <= reach * reach then
+				hovered[segment.key] = true
+				count = count + 1
+			end
+		end
+	end
+
+	local here = {}
+	local radius = AREA_SIZE / 2 / WorldMapFrame:GetCanvasScale()
+	for _, spot in ipairs(ns.GetEstimates()) do
+		local offX, offY = spot.x / 100 * width - x, spot.y / 100 * height - y
+		if not spot.inView and offX * offX + offY * offY <= radius * radius then
+			here[spot.slot] = true
+			if not hovered[spot.key] then
+				hovered[spot.key] = true
+				count = count + 1
+			end
+		end
+	end
+	return hovered, count, here
+end
+
+-- Runs while the map is open. Lines do not react to the mouse by themselves.
+local function updateTooltip()
+	local hovered, count, here = getHoveredRoutes()
+	local isOurs = GameTooltip:IsOwned(canvas)
+	if count == 0 then
+		if isOurs then
+			GameTooltip:Hide()
+		end
+		return
+	end
+	if GameTooltip:IsShown() and not isOurs then
+		return -- another icon on the map is showing its tooltip
+	end
+
+	GameTooltip:SetOwner(canvas, "ANCHOR_CURSOR")
+	for _, key in ipairs(ns.routeOrder) do
+		if hovered[key] then
+			ns.AddTimesToTooltip(key, ns.routeNames[key], ns.routeColors[key], here[key])
+			if key == "kingMosh" then
+				ns.AddTimesToTooltip(ns.MOSH_REGULAR_SLOT, "Regular devilsaur on his path", { 0.8, 0.8, 0.8 },
+					here[ns.MOSH_REGULAR_SLOT])
+			end
+		end
+	end
+	GameTooltip:Show()
+end
+
+local function drawEstimates()
+	local estimates, tracked = ns.GetEstimates()
+	local pulse = ns.GetPulse()
+	for i, segment in ipairs(ns.segments) do
+		lines[i]:SetAlpha(segment.key == tracked and pulse or 1)
+	end
+
+	local width, height = canvas:GetSize()
+	local scale = WorldMapFrame:GetCanvasScale()
+	local dotCount, areaCount = 0, 0
+	for _, estimate in ipairs(estimates) do
+		local x, y = estimate.x / 100 * width, -estimate.y / 100 * height
+		if estimate.inView then
+			dotCount = dotCount + 1
+			estimateDots[dotCount] = estimateDots[dotCount] or ns.CreateDot(canvas, { 1, 1, 1 })
+			estimateDots[dotCount]:Place(estimate.key, ESTIMATE_SIZE / scale, 3 / scale, "TOPLEFT", x, y)
+		else
+			areaCount = areaCount + 1
+			areas[areaCount] = areas[areaCount] or ns.CreateArea(canvas)
+			areas[areaCount]:Place(estimate.key, AREA_SIZE / scale, "TOPLEFT", x, y)
+		end
+	end
+	for i = dotCount + 1, #estimateDots do
+		estimateDots[i]:Hide()
+	end
+	for i = areaCount + 1, #areas do
+		areas[i]:Hide()
+	end
 end
 
 local function createCanvas()
@@ -32,9 +149,26 @@ local function createCanvas()
 		lines[i]:SetColorTexture(color[1], color[2], color[3], LINE_ALPHA)
 	end
 	for key, route in pairs(ns.routes) do
-		table.insert(dots, { spawn = route.spawn, outline = createDot(DOT_SIZE + 4, { 0, 0, 0 }, "ARTWORK"),
-			fill = createDot(DOT_SIZE, ns.routeColors[key], "OVERLAY") })
+		table.insert(dots, { key = key, spawn = route.spawn, dot = ns.CreateDot(canvas, { 0, 0, 0 }) })
 	end
+
+	local elapsedTime, pulseTime = 0, 0
+	canvas:SetScript("OnUpdate", function(_, elapsed)
+		elapsedTime, pulseTime = elapsedTime + elapsed, pulseTime + elapsed
+		if pulseTime >= PULSE_INTERVAL then
+			pulseTime = 0
+			drawEstimates()
+		end
+		if elapsedTime >= HOVER_INTERVAL then
+			elapsedTime = 0
+			updateTooltip()
+		end
+	end)
+	canvas:SetScript("OnHide", function()
+		if GameTooltip:IsOwned(canvas) then
+			GameTooltip:Hide()
+		end
+	end)
 end
 
 local function refresh()
@@ -60,12 +194,9 @@ local function refresh()
 		lines[i]:SetStartPoint("TOPLEFT", canvas, from.x / 100 * width, -from.y / 100 * height)
 		lines[i]:SetEndPoint("TOPLEFT", canvas, to.x / 100 * width, -to.y / 100 * height)
 	end
-	for _, dot in ipairs(dots) do
-		for _, texture in ipairs({ dot.outline, dot.fill }) do
-			texture:SetSize(texture.size / scale, texture.size / scale)
-			texture:ClearAllPoints()
-			texture:SetPoint("CENTER", canvas, "TOPLEFT", dot.spawn[1] / 100 * width, -dot.spawn[2] / 100 * height)
-		end
+	for _, spawnPoint in ipairs(dots) do
+		spawnPoint.dot:Place(spawnPoint.key, DOT_SIZE / scale, 2 / scale, "TOPLEFT",
+			spawnPoint.spawn[1] / 100 * width, -spawnPoint.spawn[2] / 100 * height)
 	end
 	canvas:Show()
 end

@@ -2,12 +2,13 @@
 local _, ns = ...
 
 function ns.SetupOptions()
-	local category = Settings.RegisterVerticalLayoutCategory("Devilsaur Tracker")
+	local category = Settings.RegisterVerticalLayoutCategory("Devilsaur Hunter")
 
 	local function addCheckbox(key, name, tooltip)
-		local setting = Settings.RegisterAddOnSetting(category, "DevilsaurTracker_" .. key, key,
+		local setting = Settings.RegisterAddOnSetting(category, "DevilsaurHunter_" .. key, key,
 			ns.db.settings, Settings.VarType.Boolean, name, ns.defaults.settings[key])
 		setting:SetValueChangedCallback(function()
+			ns.ClearSpeeds()
 			ns.RefreshModules()
 		end)
 		Settings.CreateCheckbox(category, setting, tooltip)
@@ -20,19 +21,41 @@ function ns.SetupOptions()
 	addCheckbox("worldMapPaths", "Show paths on the world map",
 		"Draws the routes and spawn points on the map of Un'Goro Crater. The dots are the spawn points.")
 
+	addCheckbox("noEstimates", "Do not estimate position of devilsaurs",
+		"Normally, a dot with a white ring shows where a devilsaur is on its route while it is in view, and a see-through area shows where it was last seen for 10 minutes after that. Tick this to only show the area, at the place where you were standing.")
+	addCheckbox("learning", "Learn the walking speed (development)",
+		"Adjusts the walking speed when you follow devilsaurs, and logs the sightings so that the routes can be corrected later. When off, the standard speed is used.")
+	addCheckbox("warning", "Warn when a devilsaur is close",
+		"Shows a text on the screen when a devilsaur comes into view, with what it can do, such as fear. Works best with enemy nameplates on.")
+	addCheckbox("warningSound", "Play a sound with the warning",
+		"King Mosh has a sound of his own.")
+	addCheckbox("timers", "Show the timer window",
+		"Shows when each devilsaur was last seen and killed. The arrow points to where it was seen. Drag the window to move it, and its bottom right corner to resize it. A \"?\" means that it could have been the devilsaur of another route.")
+
 	Settings.RegisterAddOnCategory(category)
 
-	SLASH_DEVILSAURTRACKER1 = "/dst"
-	SLASH_DEVILSAURTRACKER2 = "/devilsaurtracker"
-	SlashCmdList.DEVILSAURTRACKER = function(message)
-		if strtrim(message):lower() == "status" then
-			ns.PrintStatus()
-			return
-		end
+	function ns.OpenOptions()
 		if InCombatLockdown() then
-			print("Devilsaur Tracker: the options can't be opened in combat.")
+			print("Devilsaur Hunter: that does not work in combat.")
 			return
 		end
 		Settings.OpenToCategory(category:GetID())
+	end
+
+	SLASH_DEVILSAURHUNTER1 = "/dst"
+	SLASH_DEVILSAURHUNTER2 = "/devilsaurhunter"
+	SlashCmdList.DEVILSAURHUNTER = function(message)
+		local command = strtrim(message):lower()
+		if command == "status" then
+			ns.PrintStatus()
+			return
+		elseif command == "nameplates" and not InCombatLockdown() then
+			ns.SetupNameplates()
+			return
+		elseif command == "test" then
+			ns.TestWarning()
+			return
+		end
+		ns.OpenOptions()
 	end
 end

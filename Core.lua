@@ -1,12 +1,25 @@
 -- Startup, saved variables, and the list of features ("modules").
 local addonName, ns = ...
 
+-- Raise this when saved tracks or speeds no longer fit the code. They are
+-- deleted then; settings, times and the log are kept.
+local DATA_VERSION = 2
+
 ns.defaults = {
 	settings = {
 		onlyInUngoro = true,
 		minimapPaths = true,
 		worldMapPaths = true,
+		warning = true,
+		warningSound = true,
+		timers = true,
+		noEstimates = false,
+		learning = true, -- for development; turn off or remove before a release
 	},
+	sightings = {}, -- by realm, see Sightings.lua
+	tracks = {}, -- by GUID, see Sightings.lua
+	speedScores = {}, -- by route, see Learning.lua
+	log = {}, -- see Learning.lua
 }
 
 -- Red, green, blue. The keys match ns.routes.
@@ -20,9 +33,22 @@ ns.routeColors = {
 	kingMosh = { 1.00, 0.15, 0.15 },
 }
 
+ns.routeNames = {
+	west = "West",
+	southWest = "South-west",
+	south = "South",
+	central = "Center",
+	east = "East",
+	northEast = "North-east",
+	kingMosh = "King Mosh",
+}
+
+ns.routeOrder = { "northEast", "east", "central", "south", "southWest", "west", "kingMosh" }
+
 -- A module has a settingKey and the functions Enable and Disable. It runs
--- while the addon is active and its setting is on (see Zone.lua). GetStatus
--- returns a text for "/dst status".
+-- while the addon is active and its setting is on (see Zone.lua). A module
+-- without a settingKey has a name, and always runs while the addon is active.
+-- GetStatus returns a text for "/dst status".
 ns.modules = {}
 
 function ns.RegisterModule(module)
@@ -50,9 +76,14 @@ frame:SetScript("OnEvent", function(self, event, loadedAddon)
 	end
 	self:UnregisterEvent(event)
 
-	DevilsaurTrackerDB = DevilsaurTrackerDB or {}
-	applyDefaults(DevilsaurTrackerDB, ns.defaults)
-	ns.db = DevilsaurTrackerDB
+	DevilsaurHunterDB = DevilsaurHunterDB or {}
+	if DevilsaurHunterDB.dataVersion ~= DATA_VERSION then
+		DevilsaurHunterDB.tracks, DevilsaurHunterDB.speedScores = nil, nil
+		DevilsaurHunterDB.dataVersion = DATA_VERSION
+	end
+	applyDefaults(DevilsaurHunterDB, ns.defaults)
+	ns.db = DevilsaurHunterDB
+	ns.db.timerPosition, ns.db.settings.estimates = nil, nil -- from older versions
 
 	ns.SetupOptions()
 	ns.SetupZone()

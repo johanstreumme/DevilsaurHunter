@@ -1,4 +1,4 @@
-package-as: DevilsaurTracker
+package-as: DevilsaurHunter
 
 manual-changelog:
   filename: CHANGELOG.md
@@ -7,3 +7,4 @@ manual-changelog:
 ignore:
   - CLAUDE.md
   - README.md
+  - Media
