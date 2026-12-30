@@ -36,25 +36,35 @@ local function isDead(record)
 	return record.killed and record.killed >= record.seen
 end
 
--- For example "4m ago at 34.5, 28.1, killed 12m ago", or "Tyrant 4m ago" with a
--- name. While it is in view: "Tyrant at 34.5, 28.1", or "Tyrant in view" as long
--- as the position is not known.
-function ns.GetTimesText(slot, npcID)
-	local seen, _, killed = ns.GetTimes(slot)
+-- When and where the devilsaur was seen, or nil if it was killed after that. For
+-- example "4m ago at 34.5, 28.1". While it is in view: "at 34.5, 28.1", or "in
+-- view" as long as the position is not known.
+local function getSeenText(slot)
+	local seen = ns.GetTimes(slot)
 	local record = ns.GetRecord(slot)
-	local parts = {}
-	if seen and not isDead(record) then
-		local place = record.x and string.format("at %.1f, %.1f", record.x, record.y)
-		if seen < IN_VIEW then
-			table.insert(parts, record.known and place or "in view")
-		else
-			table.insert(parts, formatAge(seen) .. (place and " " .. place or ""))
-		end
+	if not seen or isDead(record) then
+		return nil
 	end
-	if killed then
-		table.insert(parts, "killed " .. formatAge(killed))
+	local place = record.x and string.format("at %.1f, %.1f", record.x, record.y)
+	if seen < IN_VIEW then
+		return record.known and place or "in view", true
 	end
-	local text = #parts > 0 and table.concat(parts, ", ") or "not seen"
+	return formatAge(seen) .. (place and " " .. place or "")
+end
+
+-- For example "4m ago at 34.5, 28.1, killed 12m ago", or "Tyrant 4m ago" with a
+-- name. The list ("isShort") only has one of the two: the kill, unless there is
+-- none or the devilsaur is in view.
+function ns.GetTimesText(slot, npcID, isShort)
+	local _, _, killed = ns.GetTimes(slot)
+	local seenText, inView = getSeenText(slot)
+	local killedText = killed and "killed " .. formatAge(killed)
+	local text
+	if seenText and killedText then
+		text = isShort and (inView and seenText or killedText) or seenText .. ", " .. killedText
+	else
+		text = seenText or killedText or "not seen"
+	end
 	if npcID then
 		return ns.ColorName(npcID, ns.abilities[npcID].name) .. " " .. text
 	end
@@ -87,7 +97,7 @@ local function updateText()
 	for _, row in ipairs(rows) do
 		local npcID = ns.GetLastType(row.slot)
 		-- King Mosh's own row does not need his name twice.
-		row.times:SetText(ns.GetTimesText(row.slot, row.slot ~= "kingMosh" and npcID or nil))
+		row.times:SetText(ns.GetTimesText(row.slot, row.slot ~= "kingMosh" and npcID or nil, true))
 		width = math.max(width, PADDING * 2 + ARROW_SIZE + 4 + row.label:GetStringWidth() + COLUMN_GAP
 			+ row.times:GetStringWidth())
 	end
@@ -131,6 +141,10 @@ local function showRowTooltip(self)
 	end
 	local record = ns.GetRecord(self.slot)
 	if record and record.killed then
+		local seenText, inView = getSeenText(self.slot)
+		if seenText and not inView then -- the list only shows the kill
+			GameTooltip:AddLine("Last seen: " .. seenText, 1, 1, 1)
+		end
 		-- The player's own clock, not the realm's
 		GameTooltip:AddLine("Last killed: " .. date("%Y-%m-%d %H:%M", record.killed), 1, 1, 1)
 	end

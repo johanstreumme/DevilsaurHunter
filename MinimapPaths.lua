@@ -12,6 +12,8 @@ local MARKER_LENGTH = 9
 local DOT_SIZE = 8
 local TAG_SIZE = 16
 local AREA_RADIUS = 45 -- yards
+local KING_MOSH_RADIUS = 35 -- yards; his circle in Routes.lua
+local HOVER_DISTANCE = 5 -- pixels; how close the mouse must be to a line
 
 -- Yards from the middle of the minimap to its edge, by zoom level (0-5).
 local OUTDOOR_RADIUS = { [0] = 233.33, 200, 166.67, 133.33, 100, 66.67 }
@@ -62,6 +64,7 @@ local function drawLine(key, thickness, alpha, x1, y1, x2, y2)
 	local color = ns.routeColors[key]
 	line:SetColorTexture(color[1], color[2], color[3], alpha)
 	line.key = key
+	line.x1, line.y1, line.x2, line.y2 = x1, y1, x2, y2
 	line:SetThickness(thickness)
 	outlines[used]:SetThickness(thickness + 2 * OUTLINE_WIDTH)
 	for _, part in ipairs({ outlines[used], line }) do
@@ -140,6 +143,10 @@ local function drawEstimates(toMinimap, pixels, yards)
 	local areaSize = 2 * AREA_RADIUS * pixels / yards
 	local dotCount, areaCount = 0, 0
 	wipe(hoverSpots)
+	local x, y = toMinimap(ns.GetRoutePlace("kingMosh")) -- also inside his circle
+	if x * x + y * y <= pixels * pixels then
+		hoverSpots[1] = { slot = "kingMosh", key = "kingMosh", x = x, y = y, radius = KING_MOSH_RADIUS * pixels / yards }
+	end
 	for _, estimate in ipairs(estimates) do
 		local x, y = toMinimap(estimate)
 		local distance = math.sqrt(x * x + y * y)
@@ -160,7 +167,8 @@ local function drawEstimates(toMinimap, pixels, yards)
 			areaCount = areaCount + 1
 			areas[areaCount] = areas[areaCount] or ns.CreateArea(canvas)
 			areas[areaCount]:Place(estimate.key, size, "CENTER", x, y)
-			hoverSpots[areaCount] = { slot = estimate.slot, key = estimate.key, x = x, y = y, radius = size / 2, isHere = fits }
+			table.insert(hoverSpots,
+				{ slot = estimate.slot, key = estimate.key, x = x, y = y, radius = size / 2, isHere = fits })
 		end
 	end
 	hideDots(dotCount + 1, areaCount + 1)
@@ -180,29 +188,55 @@ local function drawEstimates(toMinimap, pixels, yards)
 	end
 end
 
--- Shows a tooltip while the mouse is on an area.
-local function updateTooltip()
-	local isOurs = GameTooltip:IsOwned(canvas)
-	local spot
-	if Minimap:IsMouseOver() then
-		local cursorX, cursorY = GetCursorPosition()
-		local scale = canvas:GetEffectiveScale()
-		local centerX, centerY = canvas:GetCenter()
-		for _, candidate in ipairs(hoverSpots) do
-			local dx = cursorX / scale - centerX - candidate.x
-			local dy = cursorY / scale - centerY - candidate.y
-			if dx * dx + dy * dy <= candidate.radius * candidate.radius then
-				spot = candidate
+-- Returns the routes under the mouse as key -> true, and the slots that were
+-- last seen under the mouse as slot -> true.
+local function getHovered()
+	local hovered, here = {}, {}
+	if not Minimap:IsMouseOver() then
+		return hovered, here
+	end
+	local cursorX, cursorY = GetCursorPosition()
+	local scale = canvas:GetEffectiveScale()
+	local centerX, centerY = canvas:GetCenter()
+	local x, y = cursorX / scale - centerX, cursorY / scale - centerY
+	for i = 1, used do -- the markers on the edge are lines too
+		local line = lines[i]
+		if not hovered[line.key] then
+			local dx, dy = line.x2 - line.x1, line.y2 - line.y1
+			local length = dx * dx + dy * dy
+			local t = length > 0 and ((x - line.x1) * dx + (y - line.y1) * dy) / length or 0
+			t = math.max(0, math.min(1, t))
+			local offX, offY = line.x1 + t * dx - x, line.y1 + t * dy - y
+			if offX * offX + offY * offY <= HOVER_DISTANCE * HOVER_DISTANCE then
+				hovered[line.key] = true
 			end
 		end
 	end
-	if not spot then
+	for _, spot in ipairs(hoverSpots) do
+		local offX, offY = spot.x - x, spot.y - y
+		if offX * offX + offY * offY <= spot.radius * spot.radius then
+			hovered[spot.key] = true
+			here[spot.slot] = spot.isHere
+		end
+	end
+	return hovered, here
+end
+
+-- Runs all the time. Lines do not react to the mouse by themselves.
+local function updateTooltip()
+	local hovered, here = getHovered()
+	local isOurs = GameTooltip:IsOwned(canvas)
+	if not next(hovered) then
 		if isOurs then
 			GameTooltip:Hide()
 		end
-	elseif isOurs or not GameTooltip:IsShown() then
+	elseif isOurs or not GameTooltip:IsShown() then -- the game's own icons go first
 		GameTooltip:SetOwner(canvas, "ANCHOR_CURSOR")
-		ns.AddTimesToTooltip(spot.slot, ns.routeNames[spot.key], ns.GetTextColor(spot.key), spot.isHere)
+		for _, key in ipairs(ns.routeOrder) do
+			if hovered[key] then
+				ns.AddTimesToTooltip(key, ns.routeNames[key], ns.GetTextColor(key), here[key])
+			end
+		end
 		GameTooltip:Show()
 	end
 end

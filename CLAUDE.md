@@ -19,9 +19,9 @@ All features are built and show in game. v1.0.0-beta1 is released. Still to veri
 
 A devilsaur that I have targeted gets a skull on both maps. If its position is not certain, the skull is see-through and sits on the part of the route that is closest to me, but only when it is within 60 yards.
 
-Hovering over a route on the world map shows its times, and the type and abilities of the devilsaur last seen there.
+Hovering over a route on the world map or the minimap (also its marker on the edge) shows its times, and the type and abilities of the devilsaur last seen there.
 
-The tooltip of a row in the tracking window shows the time of the kill in the player's own time ("Last killed: 2026-12-30 02:15"). After a kill, the tooltips show when it should respawn ("Respawns in about 6-11m"), from `ns.respawnTimes` in `Routes.lua`. The regular ones use what players report (13-18 minutes, `west` from 10), because the 10-15 from CMaNGOS was too early. Not measured yet: on 2026-12-30, `southWest` had not been seen again 25 minutes after a kill, but another player may have killed it.
+A row in the tracking window shows either the sighting or the kill, not both: the kill if there is one, unless the devilsaur is in view. The tooltip has the other one. The tooltip of a row in the tracking window shows the time of the kill in the player's own time ("Last killed: 2026-12-30 02:15"). After a kill, the tooltips show when it should respawn ("Respawns in about 6-11m"), from `ns.respawnTimes` in `Routes.lua`. The regular ones use what players report (13-18 minutes, `west` from 10), because the 10-15 from CMaNGOS was too early. Not measured yet: on 2026-12-30, `southWest` had not been seen again 25 minutes after a kill, but another player may have killed it.
 
 **Respawn measurements.** `central` was killed at 02:21:10 on 2026-12-30, and the next one left the spawn point at about 02:34:51 (worked out from its place on the route when I reached it), so 13:41 later. That fits the 13-18 minutes. Keep the timer.
 

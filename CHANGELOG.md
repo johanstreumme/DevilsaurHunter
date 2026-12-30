@@ -2,27 +2,50 @@
 
 ## v1.0.0-beta2
 
-First public version. It replaces v1.0.0-beta1, which was missing this list.
+### Added
 
-- Routes and spawn points of the six devilsaurs, and King Mosh's place, on the minimap and on the map of Un'Goro Crater
-- Warning with text and sound when a devilsaur comes into view, with its abilities, such as fear. If the game is in the background, its icon asks for attention.
-- Tracking window: when each devilsaur was last seen and killed, with coordinates and an arrow to it
-- A targeted devilsaur gets a skull on both maps
-- After a kill, the tooltips show when the devilsaur should respawn
-- Separate times for each layer of the realm
-- Position on the route while a devilsaur is in view, and where it was last seen after that
-- Hover over a route on the map to see when a devilsaur was last seen there, and which type it was
-- Settings under Options > AddOns, or with `/dst`
+- Separate times for each layer
+- Estimated respawn time in the tooltips after a kill
+- Date and time of the last kill in the tooltips of the tracking window
+- Skull on both maps for the devilsaur you target
+- Tooltips on the routes of the minimap
 
-Changed since v1.0.0-beta1:
+### Changed
 
-- The walking speed is now measured in game
+- King Mosh has a small red circle instead of a route
+- "West" is now "North-west", and "South-west" is now "West"
+- The route of a killed devilsaur is fainter
+- The arrows disappear after 10 minutes, together with the "last seen" area
+- The tracking window shows only the kill time after a kill, not the last seen time too
+- Times over an hour are shorter, such as ">2h ago"
+- The minimap paths are hidden during Eagle Eye and Far Sight
+
+### Fixed
+
 - The "Middle" route is corrected
-- "West" is now called "North-west", and "South-west" is now called "West"
-- King Mosh has a small circle instead of a route, because he stays in one place
-- The setting for learning the walking speed is gone. It was for development only.
+- Positions use the walking speed measured in game
 
-Good to know:
+### Removed
 
-- Type `/dst nameplates` to turn on enemy nameplates at 41 yards, so that devilsaurs are noticed from further away.
-- The "North-west" route is not checked in game yet, so please report it if it looks wrong.
+- The setting for learning the walking speed, which was for development only
+- The text about other devilsaurs on King Mosh's route
+
+### Known issues
+
+- The "North-west" route is not fully checked in game yet
+- Respawn times are estimates
+
+## v1.0.0-beta1
+
+First version.
+
+### Added
+
+- Routes of the six devilsaurs and King Mosh on the minimap and the world map, with spawn points
+- Warning with text and sound when a devilsaur comes into view, with its abilities
+- Dock or taskbar alert when the game is in the background
+- Tracking window with times, coordinates and arrows
+- Position of a devilsaur while it is in view, and where it was last seen
+- Tooltips on the routes of the world map
+- Options under Options > AddOns, or with `/dst`
+- `/dst nameplates`, which turns on enemy nameplates at 41 yards
