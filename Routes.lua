@@ -8,7 +8,8 @@
 -- The CMaNGOS routes for "south" and "central" were small loops that no other
 -- source has. Ours are rough lines, drawn after comparing several maps.
 --
--- Checked against sightings in Classic Era: "south" and "southWest".
+-- Checked against sightings in Classic Era: "south", "southWest", "northEast", "east"
+-- and "central". "central" is adjusted to them, except for its northern end.
 --
 -- Keep all CMaNGOS data in this file, so it can be replaced with our own
 -- recordings (see "License" in CLAUDE.md).
@@ -19,7 +20,7 @@
 local _, ns = ...
 
 ns.routes = {
-	-- West
+	-- Shown as "North-west"
 	west = {
 		npcID = 6498,
 		spawn = { 34.60, 22.37 },
@@ -33,7 +34,7 @@ ns.routes = {
 			34.67, 26.60, 34.72, 25.20, 34.71, 23.76, 34.66, 22.17,
 		},
 	},
-	-- West to south-west
+	-- Shown as "West"
 	southWest = {
 		npcID = 6498,
 		spawn = { 31.19, 36.42 },
@@ -64,12 +65,13 @@ ns.routes = {
 	-- Middle, from the center of the crater to the south. Not CMaNGOS data: drawn by us.
 	central = {
 		npcID = 6499,
-		spawn = { 58.40, 76.00 },
+		spawn = { 58.40, 77.00 },
 		points = {
-			56.50, 33.80, 56.70, 36.20, 58.30, 40.00, 59.60, 44.30, 58.00, 47.50, 57.10, 51.50,
-			57.80, 56.00, 58.20, 59.50, 57.40, 63.50, 57.60, 67.50, 57.90, 71.00, 58.00, 73.50,
-			58.40, 76.00, 58.00, 73.50, 57.90, 71.00, 57.60, 67.50, 57.40, 63.50, 58.20, 59.50,
-			57.80, 56.00, 57.10, 51.50, 58.00, 47.50, 59.60, 44.30, 58.30, 40.00, 56.70, 36.20,
+			56.60, 33.80, 57.50, 38.00, 58.10, 41.00, 58.20, 44.00, 57.40, 47.00, 57.10, 50.00,
+			56.50, 53.00, 57.40, 56.00, 58.00, 59.00, 57.30, 62.00, 57.60, 65.00, 58.10, 68.00,
+			57.50, 71.00, 58.10, 74.00, 58.40, 77.00, 58.10, 74.00, 57.50, 71.00, 58.10, 68.00,
+			57.60, 65.00, 57.30, 62.00, 58.00, 59.00, 57.40, 56.00, 56.50, 53.00, 57.10, 50.00,
+			57.40, 47.00, 58.20, 44.00, 58.10, 41.00, 57.50, 38.00,
 		},
 	},
 	-- East to south-east
@@ -107,34 +109,31 @@ ns.routes = {
 			58.06, 27.42, 58.07, 26.49, 57.48, 24.93, 57.28, 23.89,
 		},
 	},
-	-- King Mosh, west
-	kingMosh = {
-		npcID = 6584,
-		spawn = { 35.30, 35.99 },
-		points = {
-			35.22, 36.10, 34.69, 35.93, 34.39, 35.84, 34.01, 35.72, 33.66, 35.46, 33.66, 35.46,
-			33.23, 34.76, 32.98, 34.09, 32.98, 34.09, 32.85, 32.80, 33.27, 31.85, 33.59, 31.55,
-			34.02, 30.99, 34.68, 30.28, 35.08, 30.29, 35.64, 30.97, 35.93, 31.71, 35.96, 32.23,
-			35.98, 33.08, 35.99, 34.11, 35.89, 34.94, 35.68, 36.08, 35.54, 36.74, 35.29, 37.50,
-			35.07, 38.28, 34.85, 39.35, 35.16, 40.07, 35.54, 40.87, 36.04, 41.24, 36.60, 41.59,
-			36.99, 42.13, 37.36, 42.77, 37.86, 43.54, 38.22, 43.99, 38.59, 44.52, 39.07, 44.98,
-			39.74, 45.56, 39.97, 46.20, 39.53, 46.73, 39.16, 47.21, 38.69, 47.69, 38.42, 47.96,
-			38.42, 47.96, 37.93, 48.31, 37.19, 48.63, 36.65, 48.64, 36.10, 48.43, 35.55, 48.19,
-			35.01, 47.96, 34.47, 47.67, 34.47, 47.67, 33.95, 47.36, 33.41, 47.06, 32.95, 46.84,
-			32.78, 46.74, 32.24, 46.49, 31.72, 46.18, 31.21, 45.94, 30.96, 45.84, 30.44, 45.51,
-			30.17, 45.33, 29.93, 45.02, 29.93, 45.02, 30.02, 44.19, 29.97, 43.56, 29.97, 43.56,
-			29.63, 43.02, 29.40, 42.65, 29.04, 42.19, 28.61, 41.64, 28.40, 41.37, 28.40, 41.37,
-			28.00, 40.46, 27.93, 40.13, 27.87, 39.67, 27.79, 39.20, 27.79, 39.14, 27.79, 38.19,
-			27.77, 37.34, 27.74, 36.49, 27.71, 35.64, 27.66, 34.77, 27.66, 34.52, 27.86, 33.45,
-			28.05, 33.14, 28.56, 32.77, 29.07, 32.40, 29.59, 32.02, 30.08, 31.60, 30.77, 30.99,
-			30.97, 30.71, 31.39, 29.59, 31.71, 28.82, 31.75, 28.39, 32.09, 29.07, 32.55, 29.95,
-			32.57, 30.99, 32.62, 31.10, 32.86, 32.11, 33.58, 31.91, 34.32, 31.45, 34.82, 31.32,
-			35.28, 31.46, 35.28, 31.46, 35.80, 32.60, 35.89, 32.98, 35.91, 34.02, 35.87, 34.17,
-			35.67, 34.85,
-		},
-	},
 }
+
+-- King Mosh stays close to his spawn point, so he gets a small circle around it
+-- instead of a route. In the CMaNGOS data he walks a long one, but not in game.
+local MOSH_RADIUS = 35 -- yards
+local MOSH_CORNERS = 16
+local YARDS_WIDE, YARDS_HIGH = 37, 24.67 -- of one percent of the map
+
+ns.routes.kingMosh = { npcID = 6584, spawn = { 35.30, 35.99 }, points = {} }
+for i = 1, MOSH_CORNERS do
+	local angle = i / MOSH_CORNERS * 2 * math.pi
+	local spawn, points = ns.routes.kingMosh.spawn, ns.routes.kingMosh.points
+	points[#points + 1] = spawn[1] + math.cos(angle) * MOSH_RADIUS / YARDS_WIDE
+	points[#points + 1] = spawn[2] + math.sin(angle) * MOSH_RADIUS / YARDS_HIGH
+end
 
 -- Walking speed in yards per second, by NPC ID. They do not stop on the way.
 -- 5.8 is measured in game; CMaNGOS has 6. King Mosh's 4 is from CMaNGOS.
 ns.walkSpeeds = { [6498] = 5.8, [6499] = 5.8, [6500] = 5.8, [6584] = 4 }
+
+-- Shortest and longest respawn time in seconds. For the regular ones, this is
+-- what players report for Classic (13-18 minutes, "west" from 10). King Mosh's
+-- is from CMaNGOS (creature). Not measured in game yet.
+ns.respawnTimes = {
+	devilsaur = { 13 * 60, 18 * 60 },
+	west = { 10 * 60, 18 * 60 },
+	kingMosh = { 48 * 60 * 60, 72 * 60 * 60 },
+}

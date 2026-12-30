@@ -28,7 +28,7 @@ local function formatAge(seconds)
 	elseif seconds < 3600 then
 		return math.floor(seconds / 60) .. "m ago"
 	end
-	return string.format("%dh %dm ago", math.floor(seconds / 3600), math.floor(seconds % 3600 / 60))
+	return ">" .. math.floor(seconds / 3600) .. "h ago"
 end
 
 -- Whether the devilsaur was killed after it was last seen, or at that moment.
@@ -61,6 +61,27 @@ function ns.GetTimesText(slot, npcID)
 	return text:sub(1, 1):upper() .. text:sub(2)
 end
 
+-- Returns when a killed devilsaur should be back, for example "Respawns in about
+-- 6-11m", or nil if it was not killed or has been seen since then.
+function ns.GetRespawnText(slot)
+	local seen, _, killed = ns.GetTimes(slot)
+	if not killed or (seen and not isDead(ns.GetRecord(slot))) then
+		return nil
+	end
+	local range = ns.respawnTimes[slot] or ns.respawnTimes.devilsaur
+	local from, to = range[1] - killed, range[2] - killed
+	if to <= 0 then
+		return "May be back, if nobody killed it again"
+	elseif from <= 0 then
+		return "Can respawn any moment"
+	end
+	local unit, letter = 60, "m"
+	if from >= 2 * 3600 then
+		unit, letter = 3600, "h"
+	end
+	return string.format("Respawns in about %d-%d%s", math.ceil(from / unit), math.ceil(to / unit), letter)
+end
+
 local function updateText()
 	local width = MIN_WIDTH
 	for _, row in ipairs(rows) do
@@ -73,8 +94,8 @@ local function updateText()
 	frame:SetWidth(math.ceil(width / 10) * 10)
 end
 
--- Points each arrow to the devilsaur while it is in view, and to where it was
--- last seen after that, as seen from the direction the player is facing.
+-- Points each arrow to the dot or the "last seen" area on the maps, as seen from
+-- the direction the player is facing. Without one of those, there is no arrow.
 local function updateArrows()
 	local north, west = UnitPosition("player")
 	local facing = GetPlayerFacing()
@@ -83,20 +104,14 @@ local function updateArrows()
 		spots[spot.slot] = spot
 	end
 	for _, row in ipairs(rows) do
-		local record = ns.GetRecord(row.slot)
+		local spot = spots[row.slot]
 		local show = false
-		if north and facing and record and ns.GetTimes(row.slot) and not isDead(record) then
-			local spot = spots[row.slot]
-			local place = spot or record
-			-- It is in view, but the position is not known.
-			local isUnknown = not spot and ns.GetTimes(row.slot) < IN_VIEW
-			if place.north and not isUnknown then
-				local dNorth, dWest = place.north - north, place.west - west
-				if dNorth * dNorth + dWest * dWest > ARRIVED * ARRIVED then
-					show = true
-					local angle = math.atan2(dWest, dNorth) - facing
-					row.arrow:SetRotation(math.floor(angle / ARROW_STEP + 0.5) * ARROW_STEP)
-				end
+		if north and facing and spot then
+			local dNorth, dWest = spot.north - north, spot.west - west
+			if dNorth * dNorth + dWest * dWest > ARRIVED * ARRIVED then
+				show = true
+				local angle = math.atan2(dWest, dNorth) - facing
+				row.arrow:SetRotation(math.floor(angle / ARROW_STEP + 0.5) * ARROW_STEP)
 			end
 		end
 		row.arrow:SetShown(show)
@@ -110,6 +125,15 @@ local function showRowTooltip(self)
 		npcID = npcID or KING_MOSH
 	end
 	GameTooltip:AddLine(npcID and ns.GetTypeText(npcID, name) or "No devilsaur seen here yet", 1, 1, 1)
+	local respawn = ns.GetRespawnText(self.slot)
+	if respawn then
+		GameTooltip:AddLine(respawn, 0.6, 1, 0.6)
+	end
+	local record = ns.GetRecord(self.slot)
+	if record and record.killed then
+		-- The player's own clock, not the realm's
+		GameTooltip:AddLine("Last killed: " .. date("%Y-%m-%d %H:%M", record.killed), 1, 1, 1)
+	end
 	GameTooltip:Show()
 end
 

@@ -3,6 +3,22 @@ local _, ns = ...
 
 ns.UNGORO_MAP_ID = 1449
 
+-- While one of these is channeled, the player looks at another place, and the
+-- minimap shows that place. The game does not tell addons where it is.
+local LOOK_AWAY_SPELLS = {
+	[6197] = true, -- Eagle Eye
+	[1002] = true, -- Eyes of the Beast
+	[6196] = true, -- Far Sight
+	[2096] = true, -- Mind Vision
+	[10909] = true, -- Mind Vision (rank 2)
+	[126] = true, -- Eye of Kilrogg
+}
+
+function ns.IsLookingAway()
+	local spellID = select(8, UnitChannelInfo("player"))
+	return spellID and LOOK_AWAY_SPELLS[spellID] or false
+end
+
 local function isActive()
 	return not ns.db.settings.onlyInUngoro
 		or C_Map.GetBestMapForUnit("player") == ns.UNGORO_MAP_ID
@@ -30,6 +46,7 @@ end
 -- Printed by "/dst status", to find out why something does not show.
 function ns.PrintStatus()
 	print("Devilsaur Hunter: map", tostring(C_Map.GetBestMapForUnit("player")), "- active:", tostring(isActive()))
+	print("  Layer:", ns.GetLayerKey())
 	print("  Position:", tostringall(UnitPosition("player")))
 	if UnitExists("target") then
 		local shortest, longest = ns.GetRange("target")

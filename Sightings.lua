@@ -21,10 +21,6 @@ local FAR = 100 -- yards; the longest distance when the game gives no range
 local TRACK_AGE = 10 * 60 -- seconds that positions are remembered
 local MAX_AGE = 8 * 60 * 60 -- seconds; older times are deleted
 
--- A regular devilsaur on King Mosh's path means that he is not up. That is
--- saved in a slot of its own, next to the slots named after the routes.
-ns.MOSH_REGULAR_SLOT = "kingMoshRegular"
-
 local frame
 local ticker
 local visible = {} -- nameplate unit -> GUID
@@ -53,7 +49,7 @@ local function getDevilsaurID(guid)
 	return npcID or nil
 end
 
--- The saved times of this realm, by slot. A record can have:
+-- The saved times of this realm and layer, by slot. A record can have:
 --   seen, killed: times; seenMaybe, killedMaybe: whether they are uncertain
 --   guid, npcID, name: of the one last seen; killedGUID
 --   progress, way: its place and way around on the route (see ns.FindProgress)
@@ -61,10 +57,10 @@ end
 --   clock, seenClock: the clock of its track at that place, and when last seen
 --   x, y (map percent), north, west (yards): its place on the route then
 local function getStore()
-	local realm = GetRealmName()
 	local all = ns.db.sightings
-	all[realm] = all[realm] or {}
-	return all[realm]
+	local key = ns.GetLayerKey()
+	all[key] = all[key] or {}
+	return all[key]
 end
 
 function ns.GetRecord(slot)
@@ -92,8 +88,7 @@ local function deleteOldTimes()
 			if record.killed and now - record.killed > MAX_AGE then
 				record.killed, record.killedMaybe, record.killedGUID = nil, nil, nil
 			end
-			local isCopy = slot == ns.MOSH_REGULAR_SLOT and record.seenMaybe -- from older versions
-			if isCopy or (not record.seen and not record.killed) then
+			if slot == "kingMoshRegular" or (not record.seen and not record.killed) then -- the first is from older versions
 				store[slot] = nil
 			end
 		end
@@ -256,13 +251,15 @@ local function getSlots(track)
 		return {}
 	end
 
+	-- King Mosh has a place of his own, so only the other routes count.
 	local best
-	for _, total in pairs(track.distance) do
-		best = math.min(best or total, total)
+	for key, total in pairs(track.distance) do
+		if key ~= "kingMosh" then
+			best = math.min(best or total, total)
+		end
 	end
 	local limit = best + MARGIN * track.samples
 
-	local onMoshPath = track.distance.kingMosh <= limit
 	local route, possible = nil, 0
 	for key, total in pairs(track.distance) do
 		if key ~= "kingMosh" and total <= limit then
@@ -272,17 +269,7 @@ local function getSlots(track)
 			end
 		end
 	end
-
-	local slots = {}
-	if route then
-		slots[route] = possible > 1 or onMoshPath
-	end
-	-- Where his path runs close to another route, it is just the devilsaur of
-	-- that route.
-	if onMoshPath and possible == 0 then
-		slots[ns.MOSH_REGULAR_SLOT] = false
-	end
-	return slots
+	return { [route] = possible > 1 }
 end
 
 -- An unexpected turn must show quickly, so older samples are left out.
@@ -319,7 +306,7 @@ local function save(track, killed)
 		record.guid, record.seen, record.seenMaybe = track.guid, now, maybe
 		record.npcID, record.name = track.npcID, track.name
 		if #track.history > 0 then
-			local speed = ns.GetWalkSpeed(ns.GetRouteOfSlot(slot), track.npcID)
+			local speed = ns.GetWalkSpeed(slot, track.npcID)
 			local expected
 			local sameOne = before and before.guid == track.guid and not track.isNew
 			if sameOne and before.progress and before.clock then
@@ -363,7 +350,7 @@ local function learnFromTracks()
 			track.learnedUntil = last.clock
 			for slot, maybe in pairs(getSlots(track)) do
 				if not maybe then
-					ns.Learn(ns.GetRouteOfSlot(slot), track.history)
+					ns.Learn(slot, track.history)
 				end
 			end
 		end
@@ -382,6 +369,25 @@ local function onSeen(guid, npcID, name, unit)
 	local track = getTrack(guid, npcID)
 	local now = GetServerTime()
 	if track.dead or track.lastSeen == now then
+		return
+	end
+	ns.SetLayerOfDevilsaur(guid)
+	if ns.IsLookingAway() then
+		-- The player is somewhere else, so there is no telling which route this is.
+		-- King Mosh has only one, so at least the time can be saved.
+		if npcID == KING_MOSH then
+			local store = getStore()
+			local old = store.kingMosh
+			store.kingMosh = { guid = guid, npcID = npcID, name = name, seen = now, seenMaybe = false,
+				killed = old and old.killed, killedMaybe = old and old.killedMaybe, killedGUID = old and old.killedGUID }
+		else
+			-- One that was seen before is still on the same route.
+			for _, record in pairs(getStore()) do
+				if record.guid == guid then
+					record.seen, record.known = now, nil
+				end
+			end
+		end
 		return
 	end
 	local sinceLastSeen = track.lastSeen and now - track.lastSeen
@@ -405,16 +411,17 @@ end
 
 local function onKilled(guid, npcID)
 	local track = getTrack(guid, npcID)
-	if track.dead then
+	if track.dead or (ns.IsLookingAway() and track.samples == 0 and npcID ~= KING_MOSH) then
 		return
 	end
 	track.dead = true
+	ns.SetLayerOfDevilsaur(guid)
 	for _, record in pairs(getStore()) do
 		if record.killedGUID == guid then
 			return -- a corpse that was already saved before a /reload
 		end
 	end
-	if track.samples == 0 then
+	if track.samples == 0 and not ns.IsLookingAway() then
 		addSample(track)
 	end
 	save(track, true)
@@ -424,6 +431,7 @@ local function checkUnit(unit)
 	local guid = UnitGUID(unit)
 	local npcID = getDevilsaurID(guid)
 	if not npcID then
+		ns.CheckLayer(unit, guid)
 		return nil
 	end
 	if UnitIsDead(unit) then

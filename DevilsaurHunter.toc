@@ -17,6 +17,7 @@ Zone.lua
 Options.lua
 Ranges.lua
 Learning.lua
+Layers.lua
 Sightings.lua
 Estimates.lua
 Warning.lua

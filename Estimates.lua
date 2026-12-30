@@ -21,11 +21,13 @@ local MIN_WATCH = 3 -- seconds before the position can be known
 local KEEP_FIT = 1.5 -- how much worse the expected place may be
 local SAME_SPOT = 40 -- yards around the expected place
 local IN_VIEW = 2 -- seconds since it was seen
+local TARGET_RANGE = 60 -- yards
 local AREA_ALPHA = 0.5
 ns.DOT_ALPHA = 0.5 -- of devilsaurs in view
 local OUTLINE_PARTS = 16
 local PULSE_TIME = 1.6 -- seconds
 local PULSE_LOW = 0.45
+local KILLED_ALPHA = 0.75
 
 local enabled = false
 local paths -- built the first time they are needed
@@ -78,13 +80,15 @@ local function buildPaths()
 			local north, west, x, y = getPlace(corners, progress)
 			table.insert(corners.grid, { north = north, west = west, x = x, y = y })
 		end
+		local _, position = C_Map.GetWorldPosFromMapPos(ns.UNGORO_MAP_ID, CreateVector2D(route.spawn[1] / 100, route.spawn[2] / 100))
+		if not position then
+			return nil
+		end
+		local north, west = position:GetXY()
+		corners.spawn = { x = route.spawn[1], y = route.spawn[2], north = north, west = west }
 		result[key] = corners
 	end
 	return result
-end
-
-function ns.GetRouteOfSlot(slot)
-	return slot == ns.MOSH_REGULAR_SLOT and "kingMosh" or slot
 end
 
 -- Tries every place on the route: had the devilsaur been there at the time of
@@ -153,9 +157,8 @@ end
 -- whether the position is known (no place further away fits as well),
 -- whether the place still agrees with "expected", and the way around: 1, or
 -- -1 when it walks the points in the opposite order.
-function ns.FindProgress(slot, npcID, history, expected, expectedWay, wasKnown)
+function ns.FindProgress(key, npcID, history, expected, expectedWay, wasKnown)
 	paths = paths or buildPaths()
-	local key = ns.GetRouteOfSlot(slot)
 	local path = paths and key ~= "kingMosh" and paths[key]
 	if not path or #history == 0 then
 		return nil
@@ -249,11 +252,13 @@ end
 -- is known, and otherwise the part of the route that is closest to the player.
 function ns.GetRoutePlace(slot, progress, playerNorth, playerWest)
 	paths = paths or buildPaths()
-	local path = paths and paths[ns.GetRouteOfSlot(slot)]
+	local path = paths and paths[slot]
 	if not path then
 		return nil
 	end
-	if progress and not ns.db.settings.noEstimates then
+	if path == paths.kingMosh then
+		return path.spawn -- he stays close to it
+	elseif progress and not ns.db.settings.noEstimates then
 		local north, west, x, y = getPlace(path, progress)
 		return { north = north, west = west, x = x, y = y }
 	end
@@ -284,10 +289,10 @@ end
 
 -- Adds the place of a devilsaur to the list: where it is while it is in view,
 -- and where it was last seen after that. Returns when it was last seen, or nil
--- if that is too long ago or it was killed. King Mosh moves erratically, so
--- his place on the route is never estimated.
-local function addEstimate(list, slot)
-	local record = ns.GetRecord(slot)
+-- if that is too long ago or it was killed. King Mosh has no
+-- route, so his exact place is never estimated.
+local function addEstimate(list, key)
+	local record = ns.GetRecord(key)
 	if not record or not record.seen then
 		return nil
 	end
@@ -295,9 +300,8 @@ local function addEstimate(list, slot)
 	if age > MAX_ESTIMATE_AGE or (record.killed and record.killed >= record.seen) then
 		return nil
 	end
-	local key = ns.GetRouteOfSlot(slot)
 	local inView = age <= IN_VIEW
-	local spot = { key = key, slot = slot, inView = inView }
+	local spot = { key = key, slot = key, inView = inView }
 	local place
 	if not inView then
 		place = record -- where it was on its route when it was last seen
@@ -329,33 +333,75 @@ function ns.GetEstimates()
 	end
 
 	local tracked, trackedSeen
-	local function add(key, slot)
-		local seen = addEstimate(list, slot)
+	local function add(key)
+		local seen = addEstimate(list, key)
 		if seen and (not trackedSeen or seen > trackedSeen) then
 			tracked, trackedSeen = key, seen
 		end
 	end
 
 	for _, key in ipairs(ns.routeOrder) do
-		if key ~= "kingMosh" then
-			add(key, key)
-		end
+		add(key)
 	end
-	-- King Mosh and the regular devilsaur on his path are never both there, so
-	-- only the last one counts. An uncertain one is on another route already.
-	local mosh, regular = ns.GetRecord("kingMosh"), ns.GetRecord(ns.MOSH_REGULAR_SLOT)
-	local slot = "kingMosh"
-	if regular and regular.seen and not regular.seenMaybe and regular.seen > (mosh and mosh.seen or 0) then
-		slot = ns.MOSH_REGULAR_SLOT
-	end
-	add("kingMosh", slot)
 	return list, tracked
 end
 
--- Returns the opacity of a pulsating route right now.
-function ns.GetPulse()
+-- Returns the place of the devilsaur that the player has targeted, or nil. It has
+-- north, west, x, y, and isCertain. If the position is not certain, it is the
+-- part of the route that is closest to the player, so only when it is near.
+function ns.GetTargetPlace()
+	local guid = UnitGUID("target")
+	if not guid or UnitIsDead("target") or ns.IsLookingAway() then
+		return nil
+	end
+	local found
+	for _, slot in ipairs(ns.routeOrder) do
+		local record = ns.GetRecord(slot)
+		if record and record.guid == guid and record.seen and GetServerTime() - record.seen <= IN_VIEW then
+			found = slot
+		end
+	end
+	if not found then
+		return nil
+	end
+	local record = ns.GetRecord(found)
+	paths = paths or buildPaths()
+	if paths and record.known and not ns.db.settings.noEstimates then
+		local north, west, x, y = getRecordPlace(found, record)
+		return { north = north, west = west, x = x, y = y, isCertain = true }
+	end
+	local _, longest = ns.GetRange("target")
+	local playerNorth, playerWest = UnitPosition("player")
+	if not longest or longest > TARGET_RANGE or not playerNorth then
+		return nil
+	end
+	local place = ns.GetRoutePlace(found, nil, playerNorth, playerWest)
+	return place and { north = place.north, west = place.west, x = place.x, y = place.y, isCertain = false }
+end
+
+-- Whether the devilsaur of a route was killed and cannot be back for sure yet.
+local function isKilled(key)
+	local record = ns.GetRecord(key)
+	if not record or not record.killed or (record.seen and record.seen > record.killed) then
+		return false
+	end
+	local range = ns.respawnTimes[key] or ns.respawnTimes.devilsaur
+	return GetServerTime() - record.killed < range[2]
+end
+
+-- Returns the opacity of every route right now, by key: pulsating for the one
+-- that the player is tracking, and fainter while its devilsaur is dead.
+function ns.GetRouteAlphas(tracked)
 	local wave = (1 + math.cos(GetTime() / PULSE_TIME * 2 * math.pi)) / 2
-	return PULSE_LOW + (1 - PULSE_LOW) * wave
+	local alphas = {}
+	for _, key in ipairs(ns.routeOrder) do
+		if key == tracked then
+			alphas[key] = PULSE_LOW + (1 - PULSE_LOW) * wave
+		else
+			alphas[key] = isKilled(key) and KILLED_ALPHA or 1
+		end
+	end
+	return alphas
 end
 
 local DOT_TEXTURE = "Interface\\CharacterFrame\\TempPortraitAlphaMask" -- a white circle
@@ -401,6 +447,24 @@ function ns.CreateDot(parent, alpha, outlineAlpha)
 		end
 	end
 	return dot
+end
+
+-- Creates the skull that marks the targeted devilsaur. It is see-through when the
+-- position is not certain.
+function ns.CreateTargetTag(parent)
+	local tag = CreateFrame("Frame", nil, parent) -- a frame of its own, to be on top
+	local icon = tag:CreateTexture(nil, "OVERLAY")
+	icon:SetAllPoints()
+	icon:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcon_8")
+
+	function tag:Place(place, size, point, x, y)
+		self:SetSize(size, size)
+		self:ClearAllPoints()
+		self:SetPoint("CENTER", parent, point, x, y)
+		self:SetAlpha(place.isCertain and 1 or 0.6)
+		self:Show()
+	end
+	return tag
 end
 
 -- Creates a see-through area.

@@ -17,7 +17,8 @@ ns.defaults = {
 		noEstimates = false,
 		learning = false, -- for development, see Learning.lua; toggled with "/dst learn"
 	},
-	sightings = {}, -- by realm, see Sightings.lua
+	sightings = {}, -- by realm and layer, see Sightings.lua
+	layers = {}, -- the last known layer by realm, see Layers.lua
 	tracks = {}, -- by GUID, see Sightings.lua
 	speedScores = {}, -- by route, see Learning.lua
 	log = {}, -- see Learning.lua
@@ -39,9 +40,11 @@ function ns.GetTextColor(key)
 	return key == "kingMosh" and { 1, 0.5, 0.5 } or ns.routeColors[key]
 end
 
+-- Some names differ from the keys ("west" is North-west, "southWest" is West).
+-- The keys are in the saved times, so they keep their old spelling.
 ns.routeNames = {
-	west = "West",
-	southWest = "South-west",
+	west = "North-west",
+	southWest = "West",
 	south = "South",
 	central = "Middle",
 	east = "East",
@@ -92,7 +95,7 @@ frame:SetScript("OnEvent", function(self, event, loadedAddon)
 	end
 	applyDefaults(DevilsaurHunterDB, ns.defaults)
 	ns.db = DevilsaurHunterDB
-	ns.db.timerPosition, ns.db.settings.estimates = nil, nil -- from older versions
+	ns.db.timerPosition, ns.db.settings.estimates, ns.db.eagleTest = nil, nil, nil -- from older versions
 
 	ns.SetupOptions()
 	ns.SetupZone()

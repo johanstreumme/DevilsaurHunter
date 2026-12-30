@@ -17,7 +17,7 @@ function ns.SetupOptions()
 	addCheckbox("onlyInUngoro", "Only active in Un'Goro Crater",
 		"Turns the addon off while you are in any other zone.")
 	addCheckbox("minimapPaths", "Show paths on the minimap",
-		"Draws the routes of the devilsaurs and King Mosh on the minimap. King Mosh's route is red. Routes that are out of range get a marker on the edge that points to them.")
+		"Draws the routes of the devilsaurs on the minimap. King Mosh has a small red circle instead. Routes that are out of range get a marker on the edge that points to them.")
 	addCheckbox("worldMapPaths", "Show paths on the world map",
 		"Draws the routes and spawn points on the map of Un'Goro Crater. The dots are the spawn points.")
 

@@ -10,6 +10,7 @@ local HOVER_INTERVAL = 0.1 -- seconds
 local DOT_SIZE = 6
 local ESTIMATE_SIZE = 12
 local AREA_SIZE = 26
+local TAG_SIZE = 22
 local PULSE_INTERVAL = 0.05 -- seconds
 
 local canvas
@@ -18,6 +19,7 @@ local outlines = {}
 local dots = {} -- spawn points
 local estimateDots = {} -- devilsaurs in view
 local areas = {} -- where they were last seen
+local tag -- marks the targeted devilsaur
 local enabled = false
 
 -- For example "Last seen: Tyrant Devilsaur (fear)" and "4m ago at 74.0, 47.7".
@@ -29,6 +31,10 @@ function ns.AddTimesToTooltip(slot, title, color, isHere)
 		GameTooltip:AddLine((isHere and "Last seen here: " or "Last seen: ") .. ns.GetTypeText(npcID, name), 1, 1, 1)
 	end
 	GameTooltip:AddLine(ns.GetTimesText(slot), 1, 1, 1)
+	local respawn = ns.GetRespawnText(slot)
+	if respawn then
+		GameTooltip:AddLine(respawn, 0.6, 1, 0.6) -- light green
+	end
 end
 
 -- Returns the routes under the mouse as key -> true, how many there are, and
@@ -56,6 +62,15 @@ local function getHoveredRoutes()
 				hovered[segment.key] = true
 				count = count + 1
 			end
+		end
+	end
+
+	-- The spawn points, which also covers the middle of King Mosh's circle.
+	for key, route in pairs(ns.routes) do
+		local offX, offY = route.spawn[1] / 100 * width - x, route.spawn[2] / 100 * height - y
+		if not hovered[key] and offX * offX + offY * offY <= reach * reach then
+			hovered[key] = true
+			count = count + 1
 		end
 	end
 
@@ -92,11 +107,6 @@ local function updateTooltip()
 	for _, key in ipairs(ns.routeOrder) do
 		if hovered[key] then
 			ns.AddTimesToTooltip(key, ns.routeNames[key], ns.GetTextColor(key), here[key])
-			-- Another devilsaur on his path means that he was not up.
-			if key == "kingMosh" and ns.GetLastType(ns.MOSH_REGULAR_SLOT) then
-				ns.AddTimesToTooltip(ns.MOSH_REGULAR_SLOT, "Another devilsaur was here instead of him", { 0.8, 0.8, 0.8 },
-					here[ns.MOSH_REGULAR_SLOT])
-			end
 		end
 	end
 	GameTooltip:Show()
@@ -104,9 +114,9 @@ end
 
 local function drawEstimates()
 	local estimates, tracked = ns.GetEstimates()
-	local pulse = ns.GetPulse()
+	local alphas = ns.GetRouteAlphas(tracked)
 	for i, segment in ipairs(ns.segments) do
-		lines[i]:SetAlpha(segment.key == tracked and pulse or 1)
+		lines[i]:SetAlpha(alphas[segment.key])
 	end
 
 	local width, height = canvas:GetSize()
@@ -129,6 +139,14 @@ local function drawEstimates()
 	end
 	for i = areaCount + 1, #areas do
 		areas[i]:Hide()
+	end
+
+	local target = ns.GetTargetPlace()
+	if target then
+		tag = tag or ns.CreateTargetTag(canvas)
+		tag:Place(target, TAG_SIZE / scale, "TOPLEFT", target.x / 100 * width, -target.y / 100 * height)
+	elseif tag then
+		tag:Hide()
 	end
 end
 

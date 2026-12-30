@@ -10,6 +10,7 @@ local OUTLINE_ALPHA = 0.25
 local MARKER_THICKNESS = 5
 local MARKER_LENGTH = 9
 local DOT_SIZE = 8
+local TAG_SIZE = 16
 local AREA_RADIUS = 45 -- yards
 
 -- Yards from the middle of the minimap to its edge, by zoom level (0-5).
@@ -22,6 +23,7 @@ local outlines = {} -- one for each line
 local dots = {} -- devilsaurs in view
 local areas = {} -- where they were last seen
 local hoverSpots = {} -- the areas that show a tooltip
+local tag -- marks the targeted devilsaur
 local used = 0
 local elapsedTime = 0
 local last = {}
@@ -130,9 +132,9 @@ end
 -- even when the player stands still.
 local function drawEstimates(toMinimap, pixels, yards)
 	local estimates, tracked = ns.GetEstimates()
-	local pulse = ns.GetPulse()
+	local alphas = ns.GetRouteAlphas(tracked)
 	for i = 1, used do
-		lines[i]:SetAlpha(lines[i].key == tracked and pulse or 1)
+		lines[i]:SetAlpha(alphas[lines[i].key])
 	end
 
 	local areaSize = 2 * AREA_RADIUS * pixels / yards
@@ -162,6 +164,20 @@ local function drawEstimates(toMinimap, pixels, yards)
 		end
 	end
 	hideDots(dotCount + 1, areaCount + 1)
+
+	local target = ns.GetTargetPlace()
+	if target then
+		local x, y = toMinimap(target)
+		local distance = math.sqrt(x * x + y * y)
+		local radius = pixels - TAG_SIZE / 2
+		if distance > radius then
+			x, y = x / distance * radius, y / distance * radius
+		end
+		tag = tag or ns.CreateTargetTag(canvas)
+		tag:Place(target, TAG_SIZE, "CENTER", x, y)
+	elseif tag then
+		tag:Hide()
+	end
 end
 
 -- Shows a tooltip while the mouse is on an area.
@@ -194,11 +210,14 @@ end
 local function update()
 	local continent = ns.GetRouteContinent()
 	local north, west, _, playerContinent = UnitPosition("player")
-	if not continent or not north or playerContinent ~= continent then
+	if not continent or not north or playerContinent ~= continent or ns.IsLookingAway() then
 		used = 0
 		hideUnusedLines()
 		hideDots(1, 1)
 		wipe(hoverSpots)
+		if tag then
+			tag:Hide()
+		end
 		last.north = nil
 		return
 	end
