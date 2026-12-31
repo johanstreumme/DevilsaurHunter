@@ -59,7 +59,6 @@ The repo's top folder is the addon. Link the game's `AddOns/DevilsaurHunter` to 
 - `Zone.lua`: turns modules on and off, depending on the zone and the settings, and prints `/dst status`
 - `Options.lua`: the options page and `/dst`
 - `Ranges.lua`: roughly how far away a unit is, with item range checks (item IDs from LibRangeCheck-3.0, MIT license)
-- `Learning.lua`: learns the walking speed and logs samples, for development
 - `Layers.lua`: finds out which layer I am on
 - `Sightings.lua`: detects devilsaurs, matches them to a route and saves the times
 - `Estimates.lua`: estimated positions and the pulsating route
@@ -111,11 +110,11 @@ Things to handle:
 
 To find the place and direction, `Estimates.lua` tries every place on the route against samples of my position and the range to the devilsaur. With a nameplate, the game also says whether it is behind the camera (`C_NamePlateManager.IsNamePlateUnitBehindCamera`), which together with my facing rules out half of the places. The game never gives the direction to a target, not even with Hunter's Mark. Range alone cannot give the direction while I stand still on a straight stretch, so then the position can stay unknown. Only the last 30 seconds count, and it starts from scratch after 8 seconds out of view, so that a turn shows quickly. A route that is a one-way loop can be marked with `oneWay`, and then both ways around are tried. None has it now. A fight pauses the walk. The samples are saved for 10 minutes (`ns.db.tracks`), so they survive a `/reload`.
 
-Devilsaurs seem to stay put when no player is near: I saw it in game, my log shows it (a Tyrant was 5 to 37 yards from the estimate after 3 to 8 minutes out of sight, in three of four cases), and community-made WoW servers work that way, with a distance of about 100 yards. So the clock that is used to compare samples only runs while I am in the game and within 100 yards of the devilsaur (`ACTIVE_RANGE` in `Sightings.lua`). Other players can still make it walk without me knowing. The `found` lines in the log show how far off an estimate was when I found the devilsaur again; use them to check this.
+Devilsaurs seem to stay put when no player is near: I saw it in game, my log shows it (a Tyrant was 5 to 37 yards from the estimate after 3 to 8 minutes out of sight, in three of four cases), and community-made WoW servers work that way, with a distance of about 100 yards. So the clock that is used to compare samples only runs while I am in the game and within 100 yards of the devilsaur (`ACTIVE_RANGE` in `Sightings.lua`). Other players can still make it walk without me knowing.
 
 The walking speed in `Routes.lua` (5.8 yards a second) is measured from my sightings on 2026-12-29. On the same day, sightings on `south`, `southWest` and `northEast` fitted the routes to within 3 yards, and `central` was adjusted to a sighting of 4 minutes (within 7 yards now, its northern end not seen). On 2026-12-30, `east` fitted over its whole length, both ways (158 sightings). Not checked yet: `west`.
 
-For development, the hidden command `/dst learn` turns learning and logging on and off (`Learning.lua`, default off). It adjusts the speed for each route from what I see, and logs every sample to `DevilsaurHunterDB.log` (saved in `WTF/Account/<account>/SavedVariables/DevilsaurHunter.lua`, after a `/reload`). Use the log to check and correct the routes. `/dst status` shows the learned speeds.
+The code that logged sightings and learned the walking speed was removed on 2026-12-31. It is in the git history up to `ded46f2` (`Learning.lua`) if the routes must be checked again.
 
 ## Game data
 

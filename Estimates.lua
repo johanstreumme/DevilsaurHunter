@@ -130,22 +130,6 @@ local function getFits(path, history, speed, speedError, way)
 	return fits, best
 end
 
--- Returns how well a speed explains the samples, for Learning.lua.
-function ns.GetBestFit(key, history, speed)
-	paths = paths or buildPaths()
-	if not paths then
-		return -math.huge
-	end
-	local path = paths[key]
-	local fits, best = getFits(path, history, speed, 0, 1)
-	local result = fits[best]
-	if path.oneWay then
-		fits, best = getFits(path, history, speed, 0, -1)
-		result = math.max(result, fits[best])
-	end
-	return result
-end
-
 -- Finds how far along the route a devilsaur is, and in which direction it
 -- walks. The points of a route are in walking order, so a place on it also has
 -- a direction; most routes go back the same way, with other points.
@@ -163,7 +147,7 @@ function ns.FindProgress(key, npcID, history, expected, expectedWay, wasKnown)
 	if not path or #history == 0 then
 		return nil
 	end
-	local speed = ns.GetWalkSpeed(key, npcID)
+	local speed = ns.walkSpeeds[npcID]
 	local way = 1
 	local fits, best = getFits(path, history, speed, SPEED_ERROR, way)
 	local size = #fits
@@ -245,7 +229,7 @@ end
 local function getRecordPlace(key, record)
 	local track = ns.GetTrack(record.guid)
 	local walked = track and record.clock and track.clock - record.clock or 0
-	return getPlace(paths[key], record.progress + (record.way or 1) * walked * ns.GetWalkSpeed(key, record.npcID))
+	return getPlace(paths[key], record.progress + (record.way or 1) * walked * ns.walkSpeeds[record.npcID])
 end
 
 -- Returns the place of a slot's devilsaur on its route: at "progress" if that

@@ -8,7 +8,6 @@ function ns.SetupOptions()
 		local setting = Settings.RegisterAddOnSetting(category, "DevilsaurHunter_" .. key, key,
 			ns.db.settings, Settings.VarType.Boolean, name, ns.defaults.settings[key])
 		setting:SetValueChangedCallback(function()
-			ns.ClearSpeeds()
 			ns.RefreshModules()
 		end)
 		Settings.CreateCheckbox(category, setting, tooltip)
@@ -51,11 +50,6 @@ function ns.SetupOptions()
 			return
 		elseif command == "nameplates" and not InCombatLockdown() then
 			ns.SetupNameplates()
-			return
-		elseif command == "learn" then -- hidden: for development, see Learning.lua
-			ns.db.settings.learning = not ns.db.settings.learning
-			ns.ClearSpeeds()
-			print("Devilsaur Hunter: learning and logging are " .. (ns.db.settings.learning and "on." or "off."))
 			return
 		elseif command == "test" then
 			ns.TestWarning()

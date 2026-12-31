@@ -2,7 +2,7 @@
 local addonName, ns = ...
 
 -- Raise this when saved tracks or speeds no longer fit the code. They are
--- deleted then, with the log; settings and times are kept.
+-- deleted then; settings and times are kept.
 local DATA_VERSION = 3
 
 ns.defaults = {
@@ -15,13 +15,10 @@ ns.defaults = {
 		noIconFlash = false,
 		timers = true,
 		noEstimates = false,
-		learning = false, -- for development, see Learning.lua; toggled with "/dst learn"
 	},
 	sightings = {}, -- by realm and layer, see Sightings.lua
 	layers = {}, -- the last known layer by realm, see Layers.lua
 	tracks = {}, -- by GUID, see Sightings.lua
-	speedScores = {}, -- by route, see Learning.lua
-	log = {}, -- see Learning.lua
 }
 
 -- Red, green, blue. The keys match ns.routes.
@@ -87,15 +84,14 @@ frame:SetScript("OnEvent", function(self, event, loadedAddon)
 
 	DevilsaurHunterDB = DevilsaurHunterDB or {}
 	if DevilsaurHunterDB.dataVersion ~= DATA_VERSION then
-		DevilsaurHunterDB.tracks, DevilsaurHunterDB.speedScores, DevilsaurHunterDB.log = nil, nil, nil
-		if DevilsaurHunterDB.settings then
-			DevilsaurHunterDB.settings.learning = nil -- it was on for everyone in the first beta
-		end
+		DevilsaurHunterDB.tracks = nil
 		DevilsaurHunterDB.dataVersion = DATA_VERSION
 	end
 	applyDefaults(DevilsaurHunterDB, ns.defaults)
 	ns.db = DevilsaurHunterDB
-	ns.db.timerPosition, ns.db.settings.estimates, ns.db.eagleTest = nil, nil, nil -- from older versions
+	-- From older versions
+	ns.db.timerPosition, ns.db.eagleTest, ns.db.speedScores, ns.db.log = nil, nil, nil, nil
+	ns.db.settings.estimates, ns.db.settings.learning = nil, nil
 
 	ns.SetupOptions()
 	ns.SetupZone()

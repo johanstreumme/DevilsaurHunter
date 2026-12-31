@@ -52,7 +52,6 @@ function ns.PrintStatus()
 		local shortest, longest = ns.GetRange("target")
 		print(string.format("  Target: between %d and %s yards away", shortest, longest or "?"))
 	end
-	print("  Speed: " .. ns.GetLearningStatus())
 	for _, module in ipairs(ns.modules) do
 		print(string.format("  %s: %s, %s", module.settingKey or module.name,
 			module.running and "running" or "off", module.GetStatus()))

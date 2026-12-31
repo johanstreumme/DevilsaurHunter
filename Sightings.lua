@@ -12,7 +12,6 @@ local DEVILSAURS = { [6498] = true, [6499] = true, [6500] = true, [KING_MOSH] = 
 local MARGIN = 40 -- yards; routes this close to the best match are possible too
 local HISTORY_INTERVAL = 3 -- seconds
 local HISTORY_SIZE = 40
-local LEARN_INTERVAL = 45 -- seconds of watching between lessons, see Learning.lua
 local ACTIVE_RANGE = 100 -- yards; further away from the player, it is taken to stand still
 local MAX_TICK = 5 -- seconds; longer steps mean that the player was not in the game
 local RECENT = 30 -- seconds; only these samples decide the place and direction
@@ -187,9 +186,6 @@ end
 local function addToHistory(track, unit, north, west)
 	local fighting = unit and UnitAffectingCombat(unit)
 	updateClock(track, true, fighting)
-	if fighting then
-		track.fought = true -- it can be away from its route, so do not learn from it
-	end
 	local history = track.history
 	local previous = history[#history]
 	if previous and (fighting or not unit) then
@@ -204,13 +200,11 @@ local function addToHistory(track, unit, north, west)
 	local behind = isBehindCamera(track.guid)
 	if not previous or track.clock - previous.clock >= HISTORY_INTERVAL
 		or shortest ~= previous.shortest or longest ~= previous.longest or behind ~= previous.behind then
-		local sample = { clock = track.clock, north = north, west = west, shortest = shortest, longest = longest,
-			behind = behind, facing = GetPlayerFacing() }
-		table.insert(history, sample)
+		table.insert(history, { clock = track.clock, north = north, west = west, shortest = shortest, longest = longest,
+			behind = behind, facing = GetPlayerFacing() })
 		if #history > HISTORY_SIZE then
 			table.remove(history, 1)
 		end
-		ns.LogSample(track, sample, fighting)
 	end
 end
 
@@ -306,7 +300,7 @@ local function save(track, killed)
 		record.guid, record.seen, record.seenMaybe = track.guid, now, maybe
 		record.npcID, record.name = track.npcID, track.name
 		if #track.history > 0 then
-			local speed = ns.GetWalkSpeed(slot, track.npcID)
+			local speed = ns.walkSpeeds[track.npcID]
 			local expected
 			local sameOne = before and before.guid == track.guid and not track.isNew
 			if sameOne and before.progress and before.clock then
@@ -323,7 +317,7 @@ local function save(track, killed)
 		if track.north then
 			local progress = record.progress
 			if progress then
-				progress = progress + (record.way or 1) * (track.clock - record.clock) * ns.GetWalkSpeed(slot, track.npcID)
+				progress = progress + (record.way or 1) * (track.clock - record.clock) * ns.walkSpeeds[track.npcID]
 			end
 			local place = ns.GetRoutePlace(slot, progress, track.north, track.west)
 			if place then
@@ -334,26 +328,6 @@ local function save(track, killed)
 			record.killedGUID, record.killed, record.killedMaybe = track.guid, now, maybe
 		end
 		store[slot] = record
-	end
-end
-
--- Learns the walking speed while a devilsaur is watched, and when it is gone.
-local function learnFromTracks()
-	local now = GetServerTime()
-	for _, track in pairs(tracks) do
-		local last = track.history[#track.history]
-		local learned = track.learnedUntil or -1
-		local isNew = last and last.clock > learned
-		local isGone = now - (track.lastSeen or now) >= 5
-		if isNew and not track.fought and not track.dead
-			and (isGone or last.clock - math.max(learned, track.history[1].clock) >= LEARN_INTERVAL) then
-			track.learnedUntil = last.clock
-			for slot, maybe in pairs(getSlots(track)) do
-				if not maybe then
-					ns.Learn(slot, track.history)
-				end
-			end
-		end
 	end
 end
 
@@ -391,13 +365,10 @@ local function onSeen(guid, npcID, name, unit)
 		return
 	end
 	local sinceLastSeen = track.lastSeen and now - track.lastSeen
-	if sinceLastSeen and sinceLastSeen >= 20 then
-		ns.LogFound(track, sinceLastSeen)
-	end
 	-- It can come back from the other side, so the old samples say nothing.
 	track.isNew = sinceLastSeen and sinceLastSeen >= NEW_SIGHTING
 	if track.isNew then
-		track.history, track.learnedUntil, track.fought = {}, nil, nil
+		track.history = {}
 	end
 	track.lastSeen = now
 	track.name = name or track.name
@@ -523,7 +494,6 @@ ns.RegisterModule({
 					updateClock(track, false)
 				end
 			end
-			learnFromTracks()
 		end)
 		checkNameplates()
 	end,
